@@ -66,6 +66,8 @@ class MediaMonitor(
     private var preResetInfo: MediaSessionInfo? = null
     private var preResetAtElapsedMs = 0L
     private var crossfadeResyncRunnable: Runnable? = null
+    private var autoResyncInFlight = false
+    private var autoResyncTimeoutRunnable: Runnable? = null
 
     private var started = false
     private var listenerRegistered = false
@@ -112,6 +114,8 @@ class MediaMonitor(
             clearControllerCallbacks()
             cancelArtworkLoad()
             cancelCrossfadeResync()
+            cancelAutoResyncTimeout()
+            autoResyncInFlight = false
             preResetInfo = null
             currentControllers = emptyList()
             activeToken = null
@@ -277,6 +281,14 @@ class MediaMonitor(
         activeToken = controller.sessionToken
         val previousInfo = _state.value.activeMedia
         val info = buildSessionInfo(controller)
+        if (autoResyncInFlight) {
+            // Keep the playing UI state while our own pause is in effect.
+            if (info.isPaused) return
+            if (info.isPlaying) {
+                autoResyncInFlight = false
+                cancelAutoResyncTimeout()
+            }
+        }
         trackCrossfadeTransition(previousInfo, info)
         _state.value = MediaMonitorState(hasAccess = true, activeMedia = info)
     }
@@ -321,6 +333,15 @@ class MediaMonitor(
             val state = controller.playbackState?.state ?: PlaybackState.STATE_NONE
             if (!isPlaybackActiveState(state)) return@Runnable
             Log.i("MediaMonitor", "Re-syncing playback after crossfade: $title")
+            autoResyncInFlight = true
+            cancelAutoResyncTimeout()
+            val timeout = Runnable {
+                autoResyncTimeoutRunnable = null
+                autoResyncInFlight = false
+                publishActiveSession()
+            }
+            autoResyncTimeoutRunnable = timeout
+            mainHandler.postDelayed(timeout, AUTO_RESYNC_TIMEOUT_MS)
             controller.transportControls.pause()
             mainHandler.postDelayed({
                 controller.transportControls.play()
@@ -333,6 +354,11 @@ class MediaMonitor(
     private fun cancelCrossfadeResync() {
         crossfadeResyncRunnable?.let(mainHandler::removeCallbacks)
         crossfadeResyncRunnable = null
+    }
+
+    private fun cancelAutoResyncTimeout() {
+        autoResyncTimeoutRunnable?.let(mainHandler::removeCallbacks)
+        autoResyncTimeoutRunnable = null
     }
 
     private fun String.isAutoResyncTarget(): Boolean =
@@ -643,5 +669,6 @@ class MediaMonitor(
         const val START_RESET_MIN_JUMP_MS = 5_000L
         const val PRE_RESET_TTL_MS = 2_000L
         const val CROSSFADE_RESYNC_PAUSE_MS = 200L
+        const val AUTO_RESYNC_TIMEOUT_MS = 2_000L
     }
 }
