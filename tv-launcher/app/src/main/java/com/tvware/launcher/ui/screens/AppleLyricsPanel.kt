@@ -1,6 +1,10 @@
 package com.tvware.launcher.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +16,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -45,6 +52,7 @@ import com.tvware.launcher.data.LyricLine
 import com.tvware.launcher.data.LyricSyllable
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.ui.theme.LauncherColors
+import kotlin.math.abs
 
 private val AppleLineStyle = TextStyle(
     fontSize = 32.sp,
@@ -72,10 +80,28 @@ internal fun AppleLyricsPanel(
     val viewport = slotHeight * 2
     val listState = rememberLazyListState()
     val displayIndex = clock.lineIndex.intValue.coerceAtLeast(0)
+    val slotHeightPx = with(LocalDensity.current) { slotHeight.toPx() }
 
-    LaunchedEffect(lyrics.trackId) {
-        if (lyrics.lines.isNotEmpty()) {
-            listState.scrollToItem(displayIndex.coerceIn(lyrics.lines.indices))
+    var isFirstScroll by remember(lyrics.trackId) { mutableStateOf(true) }
+
+    LaunchedEffect(clock.lineIndex.intValue, lyrics.trackId, lyrics.lines.size) {
+        if (lyrics.lines.isEmpty()) return@LaunchedEffect
+        val target = displayIndex.coerceAtMost(lyrics.lines.lastIndex)
+        if (isFirstScroll) {
+            isFirstScroll = false
+            listState.scrollToItem(target)
+            return@LaunchedEffect
+        }
+        val current = listState.firstVisibleItemIndex
+        if (target == current && listState.firstVisibleItemScrollOffset == 0) return@LaunchedEffect
+        val delta = target - current
+        if (abs(delta) == 1) {
+            listState.animateScrollBy(
+                value = delta * slotHeightPx,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            )
+        } else {
+            listState.scrollToItem(target)
         }
     }
 
@@ -116,6 +142,18 @@ internal fun AppleLyricsPanel(
                     index > displayIndex -> AppleLineMode.NEXT
                     else -> AppleLineMode.CURRENT
                 }
+                val isCurrent = index == displayIndex
+                val isPast = index < displayIndex
+                val scale by animateFloatAsState(
+                    targetValue = if (isCurrent || isPast) 1f else 0.82f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                    label = "appleLineScale",
+                )
+                val lineAlpha by animateFloatAsState(
+                    targetValue = if (isCurrent || isPast) 1f else 0.55f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                    label = "appleLineAlpha",
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -127,18 +165,14 @@ internal fun AppleLyricsPanel(
                         positionMs = clock.positionMs,
                         mode = mode,
                         widthPx = widthPx,
-                        modifier = if (mode == AppleLineMode.NEXT) {
-                            Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    scaleX = 0.82f
-                                    scaleY = 0.82f
-                                    alpha = 0.55f
-                                    transformOrigin = TransformOrigin(0f, 1f)
-                                }
-                        } else {
-                            Modifier.fillMaxWidth()
-                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = lineAlpha
+                                transformOrigin = TransformOrigin(0f, 1f)
+                            },
                     )
                 }
             }
