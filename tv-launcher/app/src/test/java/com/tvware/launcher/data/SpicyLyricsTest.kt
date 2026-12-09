@@ -174,17 +174,38 @@ class SpicyLyricsTest {
     }
 
     @Test
-    fun findParallelLyricLineIndexFindsOverlappingNextLine() {
+    fun findActiveLyricGroupFindsBackgroundsParallelAndNext() {
         val lines = listOf(
             LyricLine("Lead", startMs = 1_000L, endMs = 5_000L),
             LyricLine("(oh)", startMs = 2_000L, endMs = 4_000L, isBackground = true),
             LyricLine("Next", startMs = 6_000L, endMs = 8_000L),
         )
-        assertEquals(0, findActiveLyricLineIndex(lines, 3_000L, LyricsSyncType.LINE))
-        assertEquals(1, findParallelLyricLineIndex(lines, 3_000L, 0, LyricsSyncType.LINE))
-        assertEquals(-1, findParallelLyricLineIndex(lines, 5_000L, 0, LyricsSyncType.LINE))
-        assertEquals(-1, findParallelLyricLineIndex(lines, 3_000L, 1, LyricsSyncType.LINE))
-        assertEquals(-1, findParallelLyricLineIndex(lines, 3_000L, 0, LyricsSyncType.STATIC))
+        assertEquals(
+            ActiveLyricGroup(0, listOf(1), -1, 2),
+            findActiveLyricGroup(lines, 3_000L, LyricsSyncType.LINE),
+        )
+        assertEquals(
+            ActiveLyricGroup(0, emptyList(), -1, 2),
+            findActiveLyricGroup(lines, 5_000L, LyricsSyncType.LINE),
+        )
+        assertEquals(
+            ActiveLyricGroup(2, emptyList(), -1, -1),
+            findActiveLyricGroup(lines, 6_000L, LyricsSyncType.LINE),
+        )
+        assertEquals(
+            ActiveLyricGroup(-1, emptyList(), -1, -1),
+            findActiveLyricGroup(lines, 500L, LyricsSyncType.LINE),
+        )
+
+        val duet = listOf(
+            LyricLine("A", startMs = 0L, endMs = 4_000L),
+            LyricLine("B", startMs = 2_000L, endMs = 6_000L, isOppositeAligned = true),
+            LyricLine("Next", startMs = 7_000L, endMs = 9_000L),
+        )
+        assertEquals(
+            ActiveLyricGroup(0, emptyList(), 1, 2),
+            findActiveLyricGroup(duet, 3_000L, LyricsSyncType.LINE),
+        )
     }
 
     @Test

@@ -220,20 +220,51 @@ internal fun findActiveLyricLineIndex(
 }
 
 /**
- * The line immediately after the primary that is also active in the same
- * window — a duet/opposite-aligned line or a background vocal group.
+ * The lines that are active together with the current primary line: the
+ * primary's background vocals, a duet/opposite-aligned line, and the next
+ * upcoming non-background line.
  */
-internal fun findParallelLyricLineIndex(
+internal data class ActiveLyricGroup(
+    val primaryIndex: Int,
+    val backgroundIndices: List<Int>,
+    val parallelIndex: Int,
+    val nextIndex: Int,
+)
+
+internal fun findActiveLyricGroup(
     lines: List<LyricLine>,
     positionMs: Long,
-    primaryIndex: Int,
     syncType: LyricsSyncType,
-): Int {
-    if (syncType == LyricsSyncType.STATIC || primaryIndex < 0) return -1
-    val next = primaryIndex + 1
-    if (next >= lines.size) return -1
-    val line = lines[next]
-    return if (positionMs >= line.startMs && positionMs <= line.endMs) next else -1
+): ActiveLyricGroup {
+    val primary = findActiveLyricLineIndex(lines, positionMs, syncType)
+    if (primary < 0) return ActiveLyricGroup(-1, emptyList(), -1, -1)
+
+    val backgrounds = mutableListOf<Int>()
+    var i = primary + 1
+    while (i < lines.size && lines[i].isBackground) {
+        if (positionMs >= lines[i].startMs && positionMs <= lines[i].endMs) backgrounds += i
+        i++
+    }
+
+    var parallel = -1
+    var next = -1
+    var j = i
+    while (j < lines.size) {
+        val line = lines[j]
+        if (line.isBackground) {
+            j++
+            continue
+        }
+        val active = positionMs >= line.startMs && positionMs <= line.endMs
+        if (active) {
+            if (parallel < 0) parallel = j
+        } else if (line.startMs > positionMs) {
+            next = j
+            break
+        }
+        j++
+    }
+    return ActiveLyricGroup(primary, backgrounds, parallel, next)
 }
 
 private fun secondsToMs(seconds: Double): Long =

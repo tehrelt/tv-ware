@@ -1,39 +1,33 @@
 package com.tvware.launcher.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -57,12 +51,29 @@ import androidx.compose.ui.util.lerp
 import com.tvware.launcher.data.LyricLine
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.ui.theme.LauncherColors
-import kotlin.math.abs
 
-private val AppleLineStyle = TextStyle(
+private val AppleMainStyle = TextStyle(
     fontSize = 40.sp,
     fontWeight = FontWeight.SemiBold,
     lineHeight = 46.sp,
+)
+
+private val AppleBackgroundStyle = TextStyle(
+    fontSize = 26.sp,
+    fontWeight = FontWeight.Medium,
+    lineHeight = 32.sp,
+)
+
+private val AppleParallelStyle = TextStyle(
+    fontSize = 34.sp,
+    fontWeight = FontWeight.Medium,
+    lineHeight = 40.sp,
+)
+
+private val AppleNextStyle = TextStyle(
+    fontSize = 30.sp,
+    fontWeight = FontWeight.Normal,
+    lineHeight = 36.sp,
 )
 
 private val FloatLift = 3.dp
@@ -74,10 +85,18 @@ private const val DimAlpha = 0.35f
 private const val GlowMaxAlpha = 0.04f
 private const val GlowCullThreshold = 0.001f
 private const val ScaleMax = 0.08f
-private const val FloatRise = 0.25f
-private const val FloatFallStart = 0.65f
+private const val RiseMs = 300L
+private const val GlowFadeMs = 320L
 
 private enum class AppleLineMode { CURRENT, NEXT, PAST }
+
+private data class AppleLyricBlock(
+    val primaryIndex: Int,
+    val primary: LyricLine?,
+    val backgrounds: List<LyricLine>,
+    val parallel: LyricLine?,
+    val next: LyricLine?,
+)
 
 @Composable
 internal fun AppleLyricsPanel(
@@ -86,36 +105,22 @@ internal fun AppleLyricsPanel(
     isVisible: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val slotHeight = 128.dp
-    val viewport = slotHeight * 2
-    val listState = rememberLazyListState()
-    val displayIndex = clock.lineIndex.intValue.coerceAtLeast(0)
+    val primaryIndex = clock.lineIndex.intValue
+    val backgroundIndices = clock.backgroundLines.value
     val parallelIndex = clock.parallelLineIndex.intValue
-    val density = LocalDensity.current
-    val slotHeightPx = remember(density) { with(density) { slotHeight.toPx() } }
+    val nextIndex = clock.nextLineIndex.intValue
+    val primaryLine = lyrics.lines.getOrNull(primaryIndex) ?: lyrics.lines.firstOrNull()
+    val nextLine = lyrics.lines.getOrNull(nextIndex)
+        ?: if (primaryIndex < 0) lyrics.lines.getOrNull(1) else null
 
-    var isFirstScroll by remember(lyrics.trackId) { mutableStateOf(true) }
-
-    LaunchedEffect(clock.lineIndex.intValue, lyrics.trackId, lyrics.lines.size) {
-        if (lyrics.lines.isEmpty()) return@LaunchedEffect
-        val target = displayIndex.coerceAtMost(lyrics.lines.lastIndex)
-        if (isFirstScroll) {
-            isFirstScroll = false
-            listState.scrollToItem(target)
-            return@LaunchedEffect
-        }
-        val current = listState.firstVisibleItemIndex
-        if (target == current && listState.firstVisibleItemScrollOffset == 0) return@LaunchedEffect
-        val delta = target - current
-        // Only animate from a stable position; an interrupted handoff would leave a sub-slot offset.
-        if (abs(delta) == 1 && listState.firstVisibleItemScrollOffset == 0) {
-            listState.animateScrollBy(
-                value = delta * slotHeightPx,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            )
-        } else {
-            listState.scrollToItem(target)
-        }
+    val block = remember(lyrics, primaryIndex, backgroundIndices, parallelIndex, nextIndex) {
+        AppleLyricBlock(
+            primaryIndex = primaryIndex,
+            primary = primaryLine,
+            backgrounds = backgroundIndices.mapNotNull { lyrics.lines.getOrNull(it) },
+            parallel = lyrics.lines.getOrNull(parallelIndex),
+            next = nextLine,
+        )
     }
 
     BoxWithConstraints(
@@ -123,82 +128,70 @@ internal fun AppleLyricsPanel(
         contentAlignment = Alignment.Center,
     ) {
         val widthPx = constraints.maxWidth.toFloat()
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = false,
-            // Bottom padding lets the last line reach the top slot.
-            contentPadding = PaddingValues(bottom = slotHeight),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(viewport)
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    if (size.height <= 0f) return@drawWithContent
-                    // Short fade: the current line starts 10dp into the slot and must not be faded.
-                    val topFade = (6.dp.toPx() / size.height).coerceIn(0f, 0.5f)
-                    val bottomFade = (16.dp.toPx() / size.height).coerceIn(0f, 0.5f)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            topFade to Color.Black,
-                            (1f - bottomFade) to Color.Black,
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
+        AnimatedContent(
+            targetState = block,
+            contentKey = { it.primaryIndex },
+            transitionSpec = {
+                (fadeIn(tween(360, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(360, easing = FastOutSlowInEasing)) { it / 6 })
+                    .togetherWith(
+                        fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { -it / 8 },
                     )
-                },
-        ) {
-            itemsIndexed(
-                items = lyrics.lines,
-                key = { index, line -> "${lyrics.trackId}_${index}_${line.startMs}" },
-            ) { index, line ->
-                val isPrimary = index == displayIndex
-                val isParallel = index == parallelIndex
-                val isPast = index < displayIndex
-                val isCurrent = isPrimary || isParallel
-                val mode = when {
-                    isCurrent -> AppleLineMode.CURRENT
-                    isPast -> AppleLineMode.PAST
-                    else -> AppleLineMode.NEXT
-                }
-                val scale by animateFloatAsState(
-                    targetValue = when {
-                        isPast || isPrimary -> 1f
-                        isParallel -> if (line.isBackground) 0.86f else 0.92f
-                        else -> 0.82f
-                    },
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                    label = "appleLineScale",
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = "appleLyricsBlock",
+        ) { currentBlock ->
+            val primary = currentBlock.primary ?: return@AnimatedContent
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                AppleLyricLine(
+                    line = primary,
+                    positionMs = clock.positionMs,
+                    mode = AppleLineMode.CURRENT,
+                    widthPx = widthPx,
+                    style = AppleMainStyle,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                val lineAlpha by animateFloatAsState(
-                    targetValue = when {
-                        isPast || isPrimary -> 1f
-                        isParallel -> if (line.isBackground) 0.70f else 0.82f
-                        else -> 0.85f
-                    },
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                    label = "appleLineAlpha",
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(slotHeight),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
+                currentBlock.backgrounds.forEach { background ->
+                    Spacer(Modifier.height(2.dp))
                     AppleLyricLine(
-                        line = line,
+                        line = background,
                         positionMs = clock.positionMs,
-                        mode = mode,
+                        mode = AppleLineMode.CURRENT,
                         widthPx = widthPx,
+                        style = AppleBackgroundStyle,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = lineAlpha
-                                transformOrigin = TransformOrigin(0f, 1f)
-                            },
+                            .graphicsLayer { alpha = 0.65f },
+                    )
+                }
+                currentBlock.parallel?.let { parallel ->
+                    Spacer(Modifier.height(4.dp))
+                    AppleLyricLine(
+                        line = parallel,
+                        positionMs = clock.positionMs,
+                        mode = AppleLineMode.CURRENT,
+                        widthPx = widthPx,
+                        style = AppleParallelStyle,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = 0.82f },
+                    )
+                }
+                currentBlock.next?.let { next ->
+                    Spacer(Modifier.height(6.dp))
+                    AppleLyricLine(
+                        line = next,
+                        positionMs = clock.positionMs,
+                        mode = AppleLineMode.NEXT,
+                        widthPx = widthPx,
+                        style = AppleNextStyle,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = 0.70f },
                     )
                 }
             }
@@ -212,6 +205,7 @@ private fun AppleLyricLine(
     positionMs: LongState,
     mode: AppleLineMode,
     widthPx: Float,
+    style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
     val measurer = rememberTextMeasurer()
@@ -219,11 +213,11 @@ private fun AppleLyricLine(
     val horizontalInsetPx = with(density) { HorizontalInset.toPx() }
     val verticalInsetPx = with(density) { VerticalInset.toPx() }
     val textWidthPx = (widthPx - horizontalInsetPx * 2f).coerceAtLeast(1f)
-    val layout = remember(line.text, textWidthPx, line.isOppositeAligned, density) {
+    val layout = remember(line.text, textWidthPx, line.isOppositeAligned, density, style) {
         val width = textWidthPx.toInt().coerceAtLeast(1)
         measurer.measure(
             text = AnnotatedString(line.text),
-            style = AppleLineStyle.copy(
+            style = style.copy(
                 textAlign = if (line.isOppositeAligned) TextAlign.End else TextAlign.Start,
             ),
             maxLines = 2,
@@ -234,9 +228,8 @@ private fun AppleLyricLine(
     val ranges = remember(line.text, line.syllables) {
         appleSyllableCharRanges(line.syllables, line.text)
     }
-    // Fixed two-line box keeps the first baseline steady between one- and two-line rows.
     val rowHeight = with(density) {
-        maxOf(layout.size.height.toDp(), (AppleLineStyle.lineHeight * 2f).toDp()) + VerticalInset * 2
+        layout.size.height.toDp() + VerticalInset * 2
     }
 
     Canvas(
@@ -252,6 +245,7 @@ private fun AppleLyricLine(
         val dimColor = LauncherColors.TextPrimary.copy(alpha = DimAlpha)
         val x0 = horizontalInsetPx
         val y0 = verticalInsetPx
+        val floatLiftPx = FloatLift.toPx()
         val textOffset = Offset(x0, y0)
         val fullRect = Rect(0f, 0f, size.width, size.height)
 
@@ -292,8 +286,10 @@ private fun AppleLyricLine(
             }
         }
 
-        clipPath(brightPath) {
-            drawText(layout, color = LauncherColors.TextPrimary, topLeft = textOffset)
+        withTransform({ translate(left = 0f, top = -floatLiftPx) }) {
+            clipPath(brightPath) {
+                drawText(layout, color = LauncherColors.TextPrimary, topLeft = textOffset)
+            }
         }
         clipPath(dimPath) {
             drawText(layout, color = dimColor, topLeft = textOffset)
@@ -318,14 +314,11 @@ private fun AppleLyricLine(
                 val endFraction = ((charBox.right - startX) / syllableWidth).coerceIn(0f, 1f)
                 val charStart = syllable.startMs + (durationMs * startFraction).toLong()
                 val charEnd = syllable.startMs + (durationMs * endFraction).toLong()
-                val charProgress = when {
-                    charEnd <= charStart -> if (pos >= charEnd) 1f else 0f
-                    else -> ((pos - charStart).toFloat() / (charEnd - charStart)).coerceIn(0f, 1f)
-                }
-                val envelope = appleFloatEnvelope(charProgress)
-                val liftPx = FloatLift.toPx() * envelope
-                val scale = 1f + ScaleMax * durationFactor * envelope
-                val glowAlpha = GlowMaxAlpha * durationFactor * envelope
+                val rise = smoothStep01((pos - charStart).toFloat() / RiseMs)
+                val liftPx = floatLiftPx * rise
+                val scale = 1f + ScaleMax * durationFactor * rise
+                val glowFade = 1f - smoothStep01((pos - charEnd).toFloat() / GlowFadeMs)
+                val glowAlpha = GlowMaxAlpha * durationFactor * rise * glowFade
                 val charCenterX = x0 + charBox.center.x
                 val charCenterY = y0 + charBox.center.y
 
@@ -403,13 +396,6 @@ private fun AppleLyricLine(
             }
         }
     }
-}
-
-private fun appleFloatEnvelope(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    val rise = smoothStep01(p / FloatRise)
-    val fall = 1f - smoothStep01((p - FloatFallStart) / (1f - FloatFallStart))
-    return rise * fall
 }
 
 private fun smoothStep01(value: Float): Float {
