@@ -29,6 +29,7 @@ import com.tvware.launcher.ui.LauncherViewModel
 import com.tvware.launcher.ui.components.AppContextDialog
 import com.tvware.launcher.ui.screens.HomeScreen
 import com.tvware.launcher.ui.screens.SettingsScreen
+import com.tvware.launcher.ui.screens.UpdateScreen
 import com.tvware.launcher.ui.theme.TvLauncherTheme
 
 private data class TileMenu(val app: AppInfo, val pinnedRow: Boolean, val index: Int, val count: Int)
@@ -37,7 +38,7 @@ class MainActivity : ComponentActivity() {
 
     private val model: LauncherViewModel by viewModels()
     private var closeOverlays: (() -> Unit)? = null
-    private var isSettingsOpen = false
+    private var isOverlayOpen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,11 +50,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             TvLauncherTheme {
                 val state by model.uiState.collectAsStateWithLifecycle()
+                val update by model.updateState.collectAsStateWithLifecycle()
                 var settings by remember { mutableStateOf(false) }
+                var updates by remember { mutableStateOf(false) }
                 var menu by remember { mutableStateOf<TileMenu?>(null) }
-                isSettingsOpen = settings
+                isOverlayOpen = settings || updates
                 closeOverlays = {
                     settings = false
+                    updates = false
                     menu = null
                 }
                 LaunchedEffect(state.showMediaScreen) {
@@ -61,7 +65,7 @@ class MainActivity : ComponentActivity() {
                         menu = null
                     }
                 }
-                val keepScreenOn = state.showMediaScreen && !settings
+                val keepScreenOn = state.showMediaScreen && !settings && !updates
                 DisposableEffect(keepScreenOn) {
                     if (keepScreenOn) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -77,13 +81,22 @@ class MainActivity : ComponentActivity() {
                         model.startWebSettingsServer()
                     }
                 }
-                BackHandler(enabled = !settings && menu == null && !state.showMediaScreen) {}
+                BackHandler(enabled = !settings && !updates && menu == null && !state.showMediaScreen) {}
                 if (settings) {
                     SettingsScreen(
                         uiState = state,
                         onRequestMediaAccess = ::openMediaAccessSettings,
                         onRetryServer = model::startWebSettingsServer,
                         onBack = { settings = false },
+                    )
+                } else if (updates) {
+                    UpdateScreen(
+                        uiState = state,
+                        update = update,
+                        onCheck = { model.checkForUpdates(force = true) },
+                        onDownload = model::downloadUpdate,
+                        onInstall = model::installUpdate,
+                        onBack = { updates = false },
                     )
                 } else {
                     HomeScreen(
@@ -95,6 +108,8 @@ class MainActivity : ComponentActivity() {
                         onVpnClick = { if (!model.launchHapp()) message("Не удалось открыть Happ") },
                         onLauncherSettingsClick = { settings = true },
                         onSystemSettingsClick = { openSettings(Intent(Settings.ACTION_SETTINGS)) },
+                        onUpdatesClick = { updates = true },
+                        hasUpdate = update.available != null,
                         onDismissMediaScreen = model::dismissMediaScreen,
                         onOpenMediaScreen = model::openMediaScreen,
                         onToggleMediaPlayPause = model::toggleMediaPlayPause,
@@ -132,7 +147,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        model.onLauncherResumed(allowAutoShow = !isSettingsOpen)
+        model.onLauncherResumed(allowAutoShow = !isOverlayOpen)
     }
 
     override fun onStop() {
@@ -144,7 +159,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
-            isSettingsOpen = false
+            isOverlayOpen = false
             closeOverlays?.invoke()
             model.onLauncherResumed(allowAutoShow = true)
         }
@@ -158,6 +173,10 @@ class MainActivity : ComponentActivity() {
             val posMs = intent.getLongExtra("position_ms", 12_000L)
             val isPlaying = intent.getBooleanExtra("is_playing", true)
             model.setDebugMediaPreview(enabled = enabled, positionMs = posMs, isPlaying = isPlaying)
+        } else if (intent?.action == "com.tvware.launcher.DEBUG_MEDIA_NEXT") {
+            model.skipMediaNext()
+        } else if (intent?.action == "com.tvware.launcher.DEBUG_MEDIA_PREV") {
+            model.skipMediaPrevious()
         }
     }
 

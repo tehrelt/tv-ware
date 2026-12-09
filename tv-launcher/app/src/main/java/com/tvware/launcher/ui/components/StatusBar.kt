@@ -70,6 +70,8 @@ fun StatusBar(
     onSystemSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
     activeMedia: MediaSessionInfo? = null,
+    hasUpdate: Boolean = false,
+    onUpdatesClick: () -> Unit = {},
     onMediaClick: () -> Unit = {},
     onUpFromStatusBar: () -> Unit = {},
 ) {
@@ -151,6 +153,13 @@ fun StatusBar(
             }
             NetworkStatusIndicator(networkStatus = networkStatus)
             VpnStatusButton(isVpnActive = networkStatus.isVpnActive, onClick = onVpnClick)
+            StatusIconButton(
+                description = "Обновления",
+                highlight = hasUpdate,
+                onClick = onUpdatesClick,
+            ) { tint ->
+                UpdateIcon(tint = tint, modifier = Modifier.size(18.dp))
+            }
             StatusIconButton(
                 description = "Настройки лаунчера",
                 onClick = onLauncherSettingsClick,
@@ -322,11 +331,16 @@ private fun VpnStatusButton(
 private fun StatusIconButton(
     description: String,
     onClick: () -> Unit,
+    highlight: Boolean = false,
     content: @Composable (Color) -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
-    val tint = if (isFocused) LauncherColors.FocusContent else LauncherColors.TextSecondary
+    val tint = when {
+        isFocused -> LauncherColors.FocusContent
+        highlight -> LauncherColors.Accent
+        else -> LauncherColors.TextSecondary
+    }
 
     Surface(
         onClick = onClick,
@@ -482,5 +496,45 @@ private fun SettingsGearIcon(
                 cap = StrokeCap.Round,
             )
         }
+    }
+}
+
+@Composable
+private fun UpdateIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val strokePx = 1.5.dp.toPx()
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.5f, h * 0.14f),
+            end = Offset(w * 0.5f, h * 0.58f),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.30f, h * 0.40f),
+            end = Offset(w * 0.5f, h * 0.60f),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.70f, h * 0.40f),
+            end = Offset(w * 0.5f, h * 0.60f),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.20f, h * 0.84f),
+            end = Offset(w * 0.80f, h * 0.84f),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
     }
 }

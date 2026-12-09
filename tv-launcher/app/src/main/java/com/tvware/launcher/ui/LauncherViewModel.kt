@@ -31,6 +31,7 @@ import com.tvware.launcher.data.MediaScreenVisibilityState
 import com.tvware.launcher.data.MediaSessionInfo
 import com.tvware.launcher.data.NetworkStatus
 import com.tvware.launcher.data.SpicyLyricsClient
+import com.tvware.launcher.data.UpdateInfo
 import com.tvware.launcher.data.shouldAutoStartHapp
 import com.tvware.launcher.web.WebAppItem
 import com.tvware.launcher.web.WebSettingsHandler
@@ -42,6 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -78,6 +80,24 @@ data class LauncherUiState(
     val initializedDefaults: Boolean = false,
 )
 
+enum class UpdatePhase {
+    IDLE,
+    CHECKING,
+    DOWNLOADING,
+    DOWNLOADED,
+    ERROR,
+}
+
+@Immutable
+data class UpdateUiState(
+    val currentVersion: String = "",
+    val available: UpdateInfo? = null,
+    val phase: UpdatePhase = UpdatePhase.IDLE,
+    val progress: Int = 0,
+    val checked: Boolean = false,
+    val error: String? = null,
+)
+
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as LauncherApp
@@ -86,6 +106,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val iconCache = app.iconCache
     private val networkMonitor = app.networkMonitor
     private val mediaMonitor = app.mediaMonitor
+    private val updater = app.launcherUpdater
 
     private val backgroundLock = Mutex()
     private val customBgBitmap = MutableStateFlow<ImageBitmap?>(null)
@@ -93,6 +114,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val lyricsState = MutableStateFlow<LyricsState>(LyricsState.Idle)
     private val webSettingsUrl = MutableStateFlow<String?>(null)
     private val debugMediaOverride = MutableStateFlow<Pair<MediaMonitorState, LyricsState>?>(null)
+    private val updateUi = MutableStateFlow(UpdateUiState())
+    val updateState: StateFlow<UpdateUiState> = updateUi.asStateFlow()
+    private var lastUpdateCheckElapsed: Long? = null
+    private var downloadedApk: File? = null
+    private var downloadedInfo: UpdateInfo? = null
     private val spicyLyricsClient = SpicyLyricsClient()
     private val webSettingsServer = WebSettingsServer(
         scope = viewModelScope,
@@ -140,6 +166,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     )
 
     init {
+        viewModelScope.launch {
+            val version = updater.installedVersionName()
+            if (version.isNotBlank()) {
+                updateUi.update { it.copy(currentVersion = version) }
+            }
+        }
+
         viewModelScope.launch {
             combine(
                 repository.apps,
@@ -322,7 +355,90 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun checkForUpdates(force: Boolean = false) {
+        val state = updateUi.value
+        if (state.phase == UpdatePhase.CHECKING || state.phase == UpdatePhase.DOWNLOADING) return
+        val now = SystemClock.elapsedRealtime()
+        val last = lastUpdateCheckElapsed
+        if (!force && last != null && now - last < UPDATE_CHECK_INTERVAL_MS) return
+        lastUpdateCheckElapsed = now
+        updateUi.update { it.copy(phase = UpdatePhase.CHECKING, error = null) }
+        viewModelScope.launch {
+            try {
+                val info = updater.checkForUpdate()
+                updateUi.update { current ->
+                    current.copy(
+                        currentVersion = updater.installedVersionName(),
+                        available = info,
+                        phase = if (info != null && info == downloadedInfo && downloadedApk != null) {
+                            UpdatePhase.DOWNLOADED
+                        } else {
+                            UpdatePhase.IDLE
+                        },
+                        checked = true,
+                        error = null,
+                    )
+                }
+            } catch (e: IOException) {
+                updateUi.update {
+                    it.copy(
+                        phase = if (downloadedApk != null) UpdatePhase.DOWNLOADED else UpdatePhase.ERROR,
+                        error = "Не удалось проверить обновления",
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val info = updateUi.value.available ?: return
+        if (updateUi.value.phase == UpdatePhase.DOWNLOADING) return
+        downloadedApk = null
+        downloadedInfo = null
+        updateUi.update { it.copy(phase = UpdatePhase.DOWNLOADING, progress = 0, error = null) }
+        viewModelScope.launch {
+            try {
+                val file = updater.downloadUpdate(info) { percent ->
+                    updateUi.update { it.copy(progress = percent) }
+                }
+                downloadedApk = file
+                downloadedInfo = info
+                updateUi.update {
+                    it.copy(phase = UpdatePhase.DOWNLOADED, progress = 100, error = null)
+                }
+            } catch (e: IOException) {
+                downloadedApk = null
+                downloadedInfo = null
+                updateUi.update {
+                    it.copy(phase = UpdatePhase.ERROR, error = "Не удалось скачать обновление")
+                }
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val file = downloadedApk ?: return
+        updateUi.update { it.copy(error = null) }
+        if (!updater.canInstall()) {
+            val opened = updater.openInstallPermissionSettings()
+            updateUi.update {
+                it.copy(
+                    error = if (opened) {
+                        "Разрешите установку для лаунчера и нажмите «Установить» ещё раз"
+                    } else {
+                        "Разрешите установку приложений в настройках"
+                    },
+                )
+            }
+            return
+        }
+        if (!updater.install(file)) {
+            updateUi.update { it.copy(error = "Не удалось открыть установщик") }
+        }
+    }
+
     fun onLauncherResumed(allowAutoShow: Boolean = true) {
+        checkForUpdates()
         mediaMonitor.refreshAccessAndSessions()
         if (!allowAutoShow) return
         val session = mediaMonitor.state.value.activeMedia
@@ -726,5 +842,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             showMediaScreen = showMedia,
             initializedDefaults = settings.initializedDefaults,
         )
+    }
+
+    private companion object {
+        const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     }
 }

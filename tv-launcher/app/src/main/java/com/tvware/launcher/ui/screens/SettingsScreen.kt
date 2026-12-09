@@ -247,7 +247,7 @@ private fun StatusLine(
 }
 
 @Composable
-private fun ActionChip(
+internal fun ActionChip(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
