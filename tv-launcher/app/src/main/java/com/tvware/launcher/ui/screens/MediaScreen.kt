@@ -326,7 +326,7 @@ fun MediaScreen(
                     ) {
                         Column(
                             modifier = Modifier
-                                .weight(0.25f)
+                                .weight(0.30f)
                                 .animateContentSize(tween(durationMillis = 300, easing = FastOutSlowInEasing)),
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -419,7 +419,7 @@ fun MediaScreen(
                                 }
                             },
                             modifier = Modifier
-                                .weight(0.75f)
+                                .weight(0.70f)
                                 .fillMaxHeight(),
                             label = "lyricsPanel",
                         ) { slotState ->
@@ -708,7 +708,7 @@ internal fun MediaArtworkCard(
         compact && isWide -> Modifier.fillMaxWidth().aspectRatio(16f / 9f)
         compact -> Modifier.fillMaxWidth().aspectRatio(1f)
         isWide -> Modifier.width(400.dp).aspectRatio(16f / 9f)
-        else -> Modifier.size(300.dp)
+        else -> Modifier.fillMaxHeight(0.85f).aspectRatio(1f)
     }
     Box(
         modifier = modifier
