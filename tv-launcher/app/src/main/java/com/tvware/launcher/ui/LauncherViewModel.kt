@@ -209,6 +209,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ) { media, enabled -> media to enabled }
                 .collect { (media, enabled) ->
                     latestMediaEnabled = enabled
+                    mediaMonitor.autoResyncEnabled = enabled
                     val session = media.activeMedia
                     mediaVisibility.update { current ->
                         MediaScreenReducer.onMediaUpdated(

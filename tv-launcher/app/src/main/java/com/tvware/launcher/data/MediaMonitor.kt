@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.util.LruCache
@@ -47,6 +48,9 @@ class MediaMonitor(
     private val _state = MutableStateFlow(MediaMonitorState())
     val state: StateFlow<MediaMonitorState> = _state.asStateFlow()
 
+    @Volatile
+    var autoResyncEnabled: Boolean = true
+
     private val artworkCache = object : LruCache<String, ImageBitmap>(6 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             ((value.width * value.height * 4) / 1024).coerceAtLeast(1)
@@ -59,6 +63,9 @@ class MediaMonitor(
     private val metadataSnapshots = mutableMapOf<MediaSession.Token, MediaMetadata?>()
     private var artworkJob: Job? = null
     private var loadingArtworkKey: String? = null
+    private var preResetInfo: MediaSessionInfo? = null
+    private var preResetAtElapsedMs = 0L
+    private var crossfadeResyncRunnable: Runnable? = null
 
     private var started = false
     private var listenerRegistered = false
@@ -104,6 +111,8 @@ class MediaMonitor(
             detachSessionsListener()
             clearControllerCallbacks()
             cancelArtworkLoad()
+            cancelCrossfadeResync()
+            preResetInfo = null
             currentControllers = emptyList()
             activeToken = null
         }
@@ -266,9 +275,68 @@ class MediaMonitor(
 
         val controller = currentControllers[selectedIndex]
         activeToken = controller.sessionToken
+        val previousInfo = _state.value.activeMedia
         val info = buildSessionInfo(controller)
+        trackCrossfadeTransition(previousInfo, info)
         _state.value = MediaMonitorState(hasAccess = true, activeMedia = info)
     }
+
+    private fun trackCrossfadeTransition(previous: MediaSessionInfo?, current: MediaSessionInfo) {
+        if (previous == null) return
+        if (!autoResyncEnabled) return
+        if (!current.packageName.isAutoResyncTarget()) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (isSameMediaTrack(previous, current)) {
+            // A manual pause/play already makes Spotify re-publish an aligned position.
+            if (current.isPaused) cancelCrossfadeResync()
+            // Spotify may publish the next track's state before the metadata flips.
+            // Remember the old track's end position so the transition is still detected.
+            val resetToStart = current.positionMs < START_RESET_TOLERANCE_MS &&
+                previous.positionMs - current.positionMs >= START_RESET_MIN_JUMP_MS
+            if (resetToStart) {
+                preResetInfo = previous
+                preResetAtElapsedMs = now
+            }
+            return
+        }
+
+        val oldTrack = preResetInfo?.takeIf { now - preResetAtElapsedMs <= PRE_RESET_TTL_MS } ?: previous
+        preResetInfo = null
+        val delayMs = crossfadeResyncDelayMs(oldTrack, current, now) ?: return
+        scheduleCrossfadeResync(current, delayMs)
+    }
+
+    private fun scheduleCrossfadeResync(track: MediaSessionInfo, delayMs: Long) {
+        cancelCrossfadeResync()
+        val sessionKey = track.sessionKey
+        val title = track.title
+        val artist = track.artist
+        val runnable = Runnable {
+            crossfadeResyncRunnable = null
+            val controller = findActiveController() ?: return@Runnable
+            if (controller.sessionToken.toString() != sessionKey) return@Runnable
+            val current = _state.value.activeMedia ?: return@Runnable
+            if (current.title != title || current.artist != artist) return@Runnable
+            val state = controller.playbackState?.state ?: PlaybackState.STATE_NONE
+            if (!isPlaybackActiveState(state)) return@Runnable
+            Log.i("MediaMonitor", "Re-syncing playback after crossfade: $title")
+            controller.transportControls.pause()
+            mainHandler.postDelayed({
+                controller.transportControls.play()
+            }, CROSSFADE_RESYNC_PAUSE_MS)
+        }
+        crossfadeResyncRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelCrossfadeResync() {
+        crossfadeResyncRunnable?.let(mainHandler::removeCallbacks)
+        crossfadeResyncRunnable = null
+    }
+
+    private fun String.isAutoResyncTarget(): Boolean =
+        this == "com.spotify.tv.android" || this == "com.spotify.music"
 
     private fun buildSessionInfo(controller: MediaController): MediaSessionInfo {
         val meta = if (metadataSnapshots.containsKey(controller.sessionToken)) {
@@ -571,5 +639,9 @@ class MediaMonitor(
         const val MAX_ARTWORK_PX = 720
         const val MAX_ARTWORK_BYTES = 5 * 1024 * 1024
         const val HTTP_TIMEOUT_MS = 5_000
+        const val START_RESET_TOLERANCE_MS = 3_000L
+        const val START_RESET_MIN_JUMP_MS = 5_000L
+        const val PRE_RESET_TTL_MS = 2_000L
+        const val CROSSFADE_RESYNC_PAUSE_MS = 200L
     }
 }
