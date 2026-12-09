@@ -749,34 +749,13 @@ private fun MediaLyricsPanel(
 ) {
     val currentPosMs = clock.positionMs.longValue
 
-    val rawActiveIndex = clock.lineIndex.intValue
     val parallelActiveIndex = clock.parallelLineIndex.intValue
     val backgroundActiveIndices = clock.backgroundLines.value
     val isSynced = lyrics.syncType != LyricsSyncType.STATIC
-    val idleGap: Triple<Int, Long, Long>? = remember(lyrics, rawActiveIndex, currentPosMs, isSynced) {
-        if (!isSynced || lyrics.lines.isEmpty()) {
-            null
-        } else if (rawActiveIndex < 0) {
-            val firstStart = lyrics.lines.first().startMs
-            if (firstStart > 0L) Triple(0, 0L, firstStart) else null
-        } else {
-            val currentLine = lyrics.lines[rawActiveIndex]
-            val nextIndex = rawActiveIndex + 1
-            if (currentLine.endMs > 0L && currentPosMs > currentLine.endMs && nextIndex < lyrics.lines.size) {
-                val nextStart = lyrics.lines[nextIndex].startMs
-                if (nextStart - currentLine.endMs >= 2500L) {
-                    Triple(nextIndex, currentLine.endMs, nextStart)
-                } else {
-                    null
-                }
-            } else {
-                null
-            }
-        }
-    }
-    val activeIndex = if (idleGap != null) -1 else rawActiveIndex
+    val idleGap = clock.idleGap.value
+    val activeIndex = if (idleGap != null) -1 else clock.lineIndex.intValue
     val listState = rememberLazyListState()
-    val anchorIndex = idleGap?.first ?: if (activeIndex >= 0) activeIndex else 0
+    val anchorIndex = idleGap?.nextIndex ?: if (activeIndex >= 0) activeIndex else 0
 
     LaunchedEffect(lyrics.trackId, anchorIndex, isSynced) {
         if (isSynced && anchorIndex in lyrics.lines.indices) {
@@ -881,15 +860,15 @@ private fun MediaLyricsPanel(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
 
                 val gap = idleGap
-                val showGap = gap != null && gap.first == index
+                val showGap = gap != null && gap.nextIndex == index
                 AnimatedVisibility(
                     visible = showGap,
                     enter = fadeIn(tween(300)) + expandVertically(tween(300)),
                     exit = fadeOut(tween(250)) + shrinkVertically(tween(250)),
                 ) {
-                    val gapProgress = if (gap != null && gap.first == index) {
-                        ((currentPosMs - gap.second).toFloat() /
-                            (gap.third - gap.second).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    val gapProgress = if (gap != null && gap.nextIndex == index) {
+                        ((currentPosMs - gap.startMs).toFloat() /
+                            (gap.endMs - gap.startMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                     } else {
                         1f
                     }

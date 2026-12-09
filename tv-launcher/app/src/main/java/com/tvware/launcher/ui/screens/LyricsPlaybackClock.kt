@@ -13,10 +13,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import com.tvware.launcher.data.LyricsData
+import com.tvware.launcher.data.LyricsIdleGap
 import com.tvware.launcher.data.LyricsSyncType
 import com.tvware.launcher.data.MediaSessionInfo
 import com.tvware.launcher.data.computePlaybackPositionMs
 import com.tvware.launcher.data.findActiveLyricGroup
+import com.tvware.launcher.data.findLyricsIdleGap
 import kotlinx.coroutines.delay
 
 @Stable
@@ -26,6 +28,7 @@ internal class LyricsPlaybackClock(
     val backgroundLines: State<List<Int>>,
     val parallelLineIndex: IntState,
     val nextLineIndex: IntState,
+    val idleGap: State<LyricsIdleGap?>,
 )
 
 @Composable
@@ -114,6 +117,20 @@ internal fun rememberLyricsPlaybackClock(
     ) {
         mutableIntStateOf(initialGroup.nextIndex)
     }
+    val idleGap = remember(
+        lyrics.trackId,
+        lyrics.syncType,
+        lyrics.lines,
+        media.sessionKey,
+        media.positionMs,
+        media.positionUpdateTimeMs,
+        media.playbackSpeed,
+        media.durationMs,
+        media.isPlaying,
+        syncOffsetMs,
+    ) {
+        mutableStateOf(findLyricsIdleGap(lyrics.lines, position.longValue, lyrics.syncType))
+    }
 
     LaunchedEffect(
         lyrics.trackId,
@@ -147,6 +164,8 @@ internal fun rememberLyricsPlaybackClock(
                 parallelLineIndex.intValue = group.parallelIndex
             }
             if (group.nextIndex != nextLineIndex.intValue) nextLineIndex.intValue = group.nextIndex
+            val gap = findLyricsIdleGap(lyrics.lines, position.longValue, lyrics.syncType)
+            if (gap != idleGap.value) idleGap.value = gap
             if (lyrics.syncType == LyricsSyncType.SYLLABLE) {
                 withFrameNanos { }
             } else {
@@ -155,5 +174,12 @@ internal fun rememberLyricsPlaybackClock(
         }
     }
 
-    return LyricsPlaybackClock(position, lineIndex, backgroundLines, parallelLineIndex, nextLineIndex)
+    return LyricsPlaybackClock(
+        position,
+        lineIndex,
+        backgroundLines,
+        parallelLineIndex,
+        nextLineIndex,
+        idleGap,
+    )
 }

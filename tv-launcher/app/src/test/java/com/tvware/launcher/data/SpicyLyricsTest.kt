@@ -84,7 +84,7 @@ class SpicyLyricsTest {
                 "source": "apple_music",
                 "Content": [
                   { "Text": "First line", "StartTime": 2.0, "EndTime": 5.0 },
-                  { "Text": "Second line", "StartTime": 5.5, "EndTime": 9.0 }
+                  { "Text": "Second line", "StartTime": 5.5, "EndTime": 9.0, "OppositeAligned": true }
                 ]
               }
             }
@@ -95,6 +95,7 @@ class SpicyLyricsTest {
         assertEquals(LyricsSyncType.LINE, line!!.syncType)
         assertEquals(2, line.lines.size)
         assertEquals(2000L, line.lines[0].startMs)
+        assertTrue(line.lines[1].isOppositeAligned)
         assertEquals("Apple Music", line.attribution)
 
         val staticJson = """
@@ -212,10 +213,48 @@ class SpicyLyricsTest {
             LyricLine("B", startMs = 3_000L, endMs = 6_000L),
             LyricLine("C", startMs = 7_000L, endMs = 9_000L),
         )
+        // The line that started last takes over even while the previous one
+        // still has a later end time.
         assertEquals(
-            ActiveLyricGroup(0, emptyList(), -1, 1),
+            ActiveLyricGroup(1, emptyList(), -1, 2),
             findActiveLyricGroup(overlappingMain, 3_500L, LyricsSyncType.LINE),
         )
+
+        val backgroundOutlivesLead = listOf(
+            LyricLine("Lead", startMs = 0L, endMs = 2_000L),
+            LyricLine("(bg)", startMs = 1_500L, endMs = 4_000L, isBackground = true),
+            LyricLine("Next", startMs = 5_000L, endMs = 7_000L),
+        )
+        assertEquals(
+            ActiveLyricGroup(0, listOf(1), -1, 2),
+            findActiveLyricGroup(backgroundOutlivesLead, 3_000L, LyricsSyncType.LINE),
+        )
+    }
+
+    @Test
+    fun findLyricsIdleGapCoversIntroAndLongBreaks() {
+        val lines = listOf(
+            LyricLine("A", startMs = 4_000L, endMs = 6_000L),
+            LyricLine("(bg)", startMs = 5_000L, endMs = 7_000L, isBackground = true),
+            LyricLine("B", startMs = 10_000L, endMs = 12_000L),
+        )
+        assertEquals(
+            LyricsIdleGap(0L, 4_000L, 0),
+            findLyricsIdleGap(lines, 500L, LyricsSyncType.LINE),
+        )
+        assertNull(findLyricsIdleGap(lines, 4_500L, LyricsSyncType.LINE))
+        // The background outlives the lead, so the break starts after it ends.
+        assertEquals(
+            LyricsIdleGap(7_000L, 10_000L, 2),
+            findLyricsIdleGap(lines, 8_000L, LyricsSyncType.LINE),
+        )
+        assertNull(findLyricsIdleGap(lines, 8_000L, LyricsSyncType.STATIC))
+
+        val shortGap = listOf(
+            LyricLine("A", startMs = 0L, endMs = 6_000L),
+            LyricLine("B", startMs = 7_000L, endMs = 9_000L),
+        )
+        assertNull(findLyricsIdleGap(shortGap, 6_500L, LyricsSyncType.LINE))
     }
 
     @Test

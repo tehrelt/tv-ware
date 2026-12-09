@@ -169,7 +169,14 @@ private fun parseTimedLines(content: JSONArray): List<LyricLine> = buildList {
         val text = item.optNonBlank("Text")?.trim() ?: continue
         val startMs = secondsToMs(item.optDouble("StartTime", 0.0))
         val endMs = secondsToMs(item.optDouble("EndTime", startMs / 1000.0)).coerceAtLeast(startMs)
-        add(LyricLine(text = text, startMs = startMs, endMs = endMs))
+        add(
+            LyricLine(
+                text = text,
+                startMs = startMs,
+                endMs = endMs,
+                isOppositeAligned = item.optBoolean("OppositeAligned", false),
+            ),
+        )
     }
 }
 
@@ -236,42 +243,79 @@ internal fun findActiveLyricGroup(
     positionMs: Long,
     syncType: LyricsSyncType,
 ): ActiveLyricGroup {
-    val primary = findActiveLyricLineIndex(lines, positionMs, syncType)
-    if (primary < 0) return ActiveLyricGroup(-1, emptyList(), -1, -1)
+    if (lines.isEmpty() || syncType == LyricsSyncType.STATIC) {
+        return ActiveLyricGroup(-1, emptyList(), -1, -1)
+    }
+
+    // The line that started last is the one being sung now. Picking the first
+    // active line kept the previous line current during overlapping timings.
+    val lastStarted = lines.indexOfLast { positionMs >= it.startMs }
+    if (lastStarted < 0) return ActiveLyricGroup(-1, emptyList(), -1, -1)
+
+    var mainIndex = lastStarted
+    if (lines[mainIndex].isBackground) {
+        // A background phrase can outlive its lead line. The main line stays the
+        // parent lead; the still-active background is rendered under it.
+        var parent = mainIndex - 1
+        while (parent >= 0 && lines[parent].isBackground) parent--
+        if (parent >= 0) mainIndex = parent
+    }
+
+    var parallelIndex = -1
+    if (mainIndex == lastStarted && lines[mainIndex].isOppositeAligned) {
+        // A duet reply can start while the previous lead is still singing.
+        // Keep the lead as the main line and show the reply under it.
+        val earlier = (mainIndex - 1 downTo 0).firstOrNull {
+            !lines[it].isBackground && positionMs <= lines[it].endMs
+        }
+        if (earlier != null) {
+            parallelIndex = mainIndex
+            mainIndex = earlier
+        }
+    }
 
     val backgrounds = mutableListOf<Int>()
-    var i = primary + 1
+    var i = mainIndex + 1
     while (i < lines.size && lines[i].isBackground) {
         if (positionMs >= lines[i].startMs && positionMs <= lines[i].endMs) backgrounds += i
         i++
     }
 
-    var parallel = -1
     var next = -1
     var j = i
     while (j < lines.size) {
         val line = lines[j]
-        if (line.isBackground) {
-            j++
-            continue
-        }
-        val active = positionMs >= line.startMs && positionMs <= line.endMs
-        if (active) {
-            if (line.isOppositeAligned) {
-                if (parallel < 0) parallel = j
-            } else {
-                // A normal main line that starts while the previous one is still
-                // finishing is the next line, not a duet/parallel line.
-                next = j
-                break
-            }
-        } else if (line.startMs > positionMs) {
+        if (!line.isBackground && j != parallelIndex && line.startMs > positionMs) {
             next = j
             break
         }
         j++
     }
-    return ActiveLyricGroup(primary, backgrounds, parallel, next)
+    return ActiveLyricGroup(mainIndex, backgrounds, parallelIndex, next)
+}
+
+/** A quiet break before the next main line, used to show the waiting dots. */
+internal data class LyricsIdleGap(
+    val startMs: Long,
+    val endMs: Long,
+    val nextIndex: Int,
+)
+
+private const val IdleGapMinMs = 2_500L
+
+internal fun findLyricsIdleGap(
+    lines: List<LyricLine>,
+    positionMs: Long,
+    syncType: LyricsSyncType,
+): LyricsIdleGap? {
+    if (lines.isEmpty() || syncType == LyricsSyncType.STATIC) return null
+    val next = lines.indexOfFirst { !it.isBackground && it.startMs > positionMs }
+    if (next < 0) return null
+    val nextStart = lines[next].startMs
+    if (next == 0) return LyricsIdleGap(0L, nextStart, 0)
+    val prevEnd = (0 until next).maxOf { lines[it].endMs }
+    if (positionMs < prevEnd || nextStart - prevEnd < IdleGapMinMs) return null
+    return LyricsIdleGap(prevEnd, nextStart, next)
 }
 
 private fun secondsToMs(seconds: Double): Long =
