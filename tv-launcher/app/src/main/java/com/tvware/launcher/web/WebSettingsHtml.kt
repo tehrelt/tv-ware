@@ -144,6 +144,10 @@ internal fun buildWebSettingsHtml(): String = """
         <button type="button" data-lyrics="false">Выключены</button>
       </div>
       <div class="row">
+        <button type="button" data-lyrics-anim="KARAOKE">Караоке</button>
+        <button type="button" data-lyrics-anim="APPLE">Apple Music</button>
+      </div>
+      <div class="row">
         <input id="spicyKeyInput" type="password" placeholder="Вставьте API-ключ Spicy Lyrics" autocomplete="off">
         <button type="button" id="saveKeyBtn" class="primary">Сохранить</button>
         <button type="button" id="clearKeyBtn" class="danger" style="display:none">Удалить</button>
@@ -227,6 +231,9 @@ internal fun buildWebSettingsHtml(): String = """
       document.querySelectorAll('[data-lyrics]').forEach(btn => {
         btn.classList.toggle('active', (btn.dataset.lyrics === 'true') === state.lyricsEnabled);
       });
+      document.querySelectorAll('[data-lyrics-anim]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.lyricsAnim === state.lyricsAnimation);
+      });
       document.getElementById('clearKeyBtn').style.display = state.hasSpicyLyricsKey ? '' : 'none';
       document.getElementById('spicyKeyHint').textContent = state.hasSpicyLyricsKey
         ? ('Ключ сохранён (' + (state.spicyLyricsKeyHint || 'активен') + ')')
@@ -308,6 +315,9 @@ internal fun buildWebSettingsHtml(): String = """
     });
     document.querySelectorAll('[data-lyrics]').forEach(btn => {
       btn.addEventListener('click', () => patchSettings({ lyricsEnabled: btn.dataset.lyrics === 'true' }));
+    });
+    document.querySelectorAll('[data-lyrics-anim]').forEach(btn => {
+      btn.addEventListener('click', () => patchSettings({ lyricsAnimation: btn.dataset.lyricsAnim }));
     });
     document.querySelectorAll('[data-happ]').forEach(btn => {
       btn.addEventListener('click', () => patchSettings({ autoStartHapp: btn.dataset.happ === 'true' }));

@@ -1,6 +1,7 @@
 package com.tvware.launcher.web
 
 import com.tvware.launcher.data.BackgroundMode
+import com.tvware.launcher.data.LyricsAnimation
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ class WebSettingsServerTest {
             mediaScreenEnabled = true,
             mediaAccessGranted = true,
             lyricsEnabled = true,
+            lyricsAnimation = LyricsAnimation.KARAOKE,
             hasSpicyLyricsKey = false,
             spicyLyricsKeyHint = "",
             autoStartHapp = true,
@@ -52,6 +54,7 @@ class WebSettingsServerTest {
                     patch.gridColumns?.let { state = state.copy(gridColumns = it) }
                     patch.mediaScreenEnabled?.let { state = state.copy(mediaScreenEnabled = it) }
                     patch.lyricsEnabled?.let { state = state.copy(lyricsEnabled = it) }
+                    patch.lyricsAnimation?.let { state = state.copy(lyricsAnimation = it) }
                     patch.autoStartHapp?.let { state = state.copy(autoStartHapp = it) }
                     patch.spicyLyricsApiKey?.let {
                         savedApiKey = it
@@ -100,6 +103,8 @@ class WebSettingsServerTest {
             val html = htmlConn.inputStream.bufferedReader().readText()
             assertTrue(html.contains("TV Launcher"))
             assertTrue(html.contains("Spicy Lyrics"))
+            assertTrue(html.contains("data-lyrics-anim"))
+            assertTrue(html.contains("Apple Music"))
             htmlConn.disconnect()
 
             val postConn = (URL("$baseUrl/api/settings").openConnection() as HttpURLConnection).apply {
@@ -110,13 +115,14 @@ class WebSettingsServerTest {
             }
             postConn.outputStream.use {
                 it.write(
-                    """{"gridColumns":6,"spicyLyricsApiKey":"sl_sk_secret_9876","unhidePackage":"com.hidden.app"}"""
+                    """{"gridColumns":6,"spicyLyricsApiKey":"sl_sk_secret_9876","unhidePackage":"com.hidden.app","lyricsAnimation":"APPLE"}"""
                         .toByteArray(),
                 )
             }
             assertEquals(200, postConn.responseCode)
             val updatedJson = JSONObject(postConn.inputStream.bufferedReader().readText())
             assertEquals(6, updatedJson.getInt("gridColumns"))
+            assertEquals("APPLE", updatedJson.getString("lyricsAnimation"))
             assertTrue(updatedJson.getBoolean("hasSpicyLyricsKey"))
             assertEquals("••••9876", updatedJson.getString("spicyLyricsKeyHint"))
             assertFalse(updatedJson.toString().contains("sl_sk_secret_9876"))
@@ -161,6 +167,7 @@ class WebSettingsServerTest {
             mediaScreenEnabled = true,
             mediaAccessGranted = true,
             lyricsEnabled = true,
+            lyricsAnimation = LyricsAnimation.KARAOKE,
             hasSpicyLyricsKey = false,
             spicyLyricsKeyHint = "",
             autoStartHapp = true,
@@ -192,6 +199,57 @@ class WebSettingsServerTest {
             assertEquals(200, conn.responseCode)
             conn.disconnect()
             assertNull(uncaught)
+        } finally {
+            server.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun invalidLyricsAnimationDoesNotOverwriteCurrentStyle() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var state = WebSettingsSnapshot(
+            backgroundMode = BackgroundMode.GRADIENT,
+            hasCustomBackground = false,
+            gridColumns = 5,
+            mediaScreenEnabled = true,
+            mediaAccessGranted = true,
+            lyricsEnabled = true,
+            lyricsAnimation = LyricsAnimation.APPLE,
+            hasSpicyLyricsKey = false,
+            spicyLyricsKeyHint = "",
+            autoStartHapp = true,
+            hiddenApps = emptyList(),
+            visibleApps = emptyList(),
+        )
+        val server = WebSettingsServer(
+            scope = scope,
+            preferredPort = 0,
+            hostAddressProvider = { "127.0.0.1" },
+            handler = object : WebSettingsHandler {
+                override suspend fun getSnapshot(): WebSettingsSnapshot = state
+                override suspend fun updateSettings(patch: WebSettingsPatch): WebSettingsSnapshot {
+                    patch.lyricsAnimation?.let { state = state.copy(lyricsAnimation = it) }
+                    return state
+                }
+                override suspend fun saveCustomBackground(bytes: ByteArray): Boolean = false
+                override suspend fun clearCustomBackground() = Unit
+            },
+        )
+        try {
+            val info = server.start()
+            assertNotNull(info)
+            val conn = (URL("http://127.0.0.1:${info!!.port}/api/settings").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("X-Auth-Token", info.token)
+                setRequestProperty("Content-Type", "application/json")
+            }
+            conn.outputStream.use { it.write("""{"lyricsAnimation":"BOGUS"}""".toByteArray()) }
+            assertEquals(200, conn.responseCode)
+            val json = JSONObject(conn.inputStream.bufferedReader().readText())
+            assertEquals("APPLE", json.getString("lyricsAnimation"))
+            conn.disconnect()
         } finally {
             server.stop()
             scope.cancel()

@@ -22,6 +22,7 @@ import com.tvware.launcher.data.BackgroundMode
 import com.tvware.launcher.data.LauncherSettings
 import com.tvware.launcher.data.LyricLine
 import com.tvware.launcher.data.LyricSyllable
+import com.tvware.launcher.data.LyricsAnimation
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.data.LyricsState
 import com.tvware.launcher.data.LyricsSyncType
@@ -71,6 +72,7 @@ data class LauncherUiState(
     val networkStatus: NetworkStatus = NetworkStatus(),
     val mediaScreenEnabled: Boolean = true,
     val lyricsEnabled: Boolean = true,
+    val lyricsAnimation: LyricsAnimation = LyricsAnimation.KARAOKE,
     val hasSpicyLyricsKey: Boolean = false,
     val lyricsState: LyricsState = LyricsState.Idle,
     val webSettingsUrl: String? = null,
@@ -472,16 +474,48 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleMediaPlayPause() {
         mediaVisibility.update { MediaScreenReducer.onUserMediaControl(it) }
+        val debug = debugMediaOverride.value
+        val active = debug?.first?.activeMedia
+        if (debug != null && active != null) {
+            val now = SystemClock.elapsedRealtime()
+            val currentPos = com.tvware.launcher.data.computePlaybackPositionMs(
+                positionMs = active.positionMs,
+                durationMs = active.durationMs,
+                playbackSpeed = active.playbackSpeed,
+                lastUpdateElapsedMs = active.positionUpdateTimeMs,
+                nowElapsedMs = now,
+                isPlaying = active.isPlaying,
+            )
+            val nextPlaying = !active.isPlaying
+            val updatedMedia = active.copy(
+                isPlaying = nextPlaying,
+                isPaused = !nextPlaying,
+                positionMs = currentPos,
+                positionUpdateTimeMs = now,
+            )
+            debugMediaOverride.value = debug.first.copy(activeMedia = updatedMedia) to debug.second
+            return
+        }
         mediaMonitor.togglePlayPause()
     }
 
     fun skipMediaPrevious() {
         mediaVisibility.update { MediaScreenReducer.onUserMediaControl(it) }
+        if (debugMediaOverride.value != null) {
+            debugTrackIndex = (debugTrackIndex + 1) % 2
+            applyDebugTrack(positionMs = 4_000L, isPlaying = true)
+            return
+        }
         mediaMonitor.skipToPrevious()
     }
 
     fun skipMediaNext() {
         mediaVisibility.update { MediaScreenReducer.onUserMediaControl(it) }
+        if (debugMediaOverride.value != null) {
+            debugTrackIndex = (debugTrackIndex + 1) % 2
+            applyDebugTrack(positionMs = 4_000L, isPlaying = true)
+            return
+        }
         mediaMonitor.skipToNext()
     }
 
@@ -571,6 +605,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 mediaScreenEnabled = settings.mediaScreenEnabled,
                 mediaAccessGranted = mediaMonitor.state.value.hasAccess,
                 lyricsEnabled = settings.lyricsEnabled,
+                lyricsAnimation = settings.lyricsAnimation,
                 hasSpicyLyricsKey = key.isNotEmpty(),
                 spicyLyricsKeyHint = hint,
                 autoStartHapp = settings.autoStartHapp,
@@ -588,6 +623,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             patch.gridColumns?.let { preferences.setGridColumns(it) }
             patch.mediaScreenEnabled?.let { preferences.setMediaScreenEnabled(it) }
             patch.lyricsEnabled?.let { preferences.setLyricsEnabled(it) }
+            patch.lyricsAnimation?.let { preferences.setLyricsAnimationStyle(it) }
             patch.spicyLyricsApiKey?.let { preferences.setSpicyLyricsApiKey(it) }
             if (patch.clearSpicyLyricsKey) {
                 preferences.setSpicyLyricsApiKey("")
@@ -636,6 +672,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private var debugTrackIndex = 0
+
     fun setDebugMediaPreview(
         enabled: Boolean,
         positionMs: Long = 12_000L,
@@ -645,8 +683,91 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             debugMediaOverride.value = null
             return
         }
-        val artwork = createDebugArtwork()
+        debugTrackIndex = 0
+        applyDebugTrack(positionMs = positionMs, isPlaying = isPlaying)
+    }
+
+    private fun applyDebugTrack(positionMs: Long, isPlaying: Boolean) {
         val now = SystemClock.elapsedRealtime()
+        if (debugTrackIndex == 1) {
+            val artwork = createDebugArtwork("debug_artwork_2.jpg")
+            val media = MediaSessionInfo(
+                sessionKey = "debug_preview_2",
+                packageName = "com.spotify.tv.android",
+                appLabel = "Spotify",
+                title = "Blinding Lights",
+                artist = "The Weeknd",
+                album = "After Hours",
+                isPlaying = isPlaying,
+                isPaused = !isPlaying,
+                durationMs = 200_000L,
+                positionMs = positionMs,
+                playbackSpeed = 1f,
+                positionUpdateTimeMs = now,
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                artwork = artwork,
+                artworkKey = "debug_artwork_2",
+            )
+            val lines = listOf(
+                LyricLine(
+                    text = "I've been tryna call",
+                    startMs = 4_000L,
+                    endMs = 7_000L,
+                    syllables = listOf(
+                        LyricSyllable("I've", false, 4_000L, 4_600L),
+                        LyricSyllable("been", false, 4_650L, 5_200L),
+                        LyricSyllable("tryna", false, 5_250L, 6_000L),
+                        LyricSyllable("call", false, 6_050L, 7_000L),
+                    ),
+                ),
+                LyricLine(
+                    text = "I've been on my own for long enough",
+                    startMs = 7_200L,
+                    endMs = 11_000L,
+                    syllables = listOf(
+                        LyricSyllable("I've", false, 7_200L, 7_600L),
+                        LyricSyllable("been", false, 7_650L, 8_050L),
+                        LyricSyllable("on", false, 8_100L, 8_450L),
+                        LyricSyllable("my", false, 8_500L, 8_900L),
+                        LyricSyllable("own", false, 8_950L, 9_500L),
+                        LyricSyllable("for", false, 9_550L, 9_900L),
+                        LyricSyllable("long", false, 9_950L, 10_450L),
+                        LyricSyllable("enough", false, 10_500L, 11_000L),
+                    ),
+                ),
+                LyricLine(
+                    text = "Maybe you can show me how to love, maybe",
+                    startMs = 11_200L,
+                    endMs = 15_200L,
+                    syllables = listOf(
+                        LyricSyllable("May", true, 11_200L, 11_600L),
+                        LyricSyllable("be", false, 11_600L, 12_000L),
+                        LyricSyllable("you", false, 12_050L, 12_450L),
+                        LyricSyllable("can", false, 12_500L, 12_900L),
+                        LyricSyllable("show", false, 12_950L, 13_450L),
+                        LyricSyllable("me", false, 13_500L, 13_850L),
+                        LyricSyllable("how", false, 13_900L, 14_300L),
+                        LyricSyllable("to", false, 14_350L, 14_650L),
+                        LyricSyllable("love,", false, 14_700L, 15_200L),
+                    ),
+                ),
+            )
+            val lyrics = LyricsState.Ready(
+                LyricsData(
+                    trackId = "debug_track_2",
+                    syncType = LyricsSyncType.SYLLABLE,
+                    lines = lines,
+                    source = "spicy_lyrics",
+                    attribution = "Spicy Lyrics · @debug",
+                ),
+            )
+            debugMediaOverride.value = MediaMonitorState(hasAccess = true, activeMedia = media) to lyrics
+            return
+        }
+
+        val artwork = createDebugArtwork("debug_artwork.jpg")
         val media = MediaSessionInfo(
             sessionKey = "debug_preview",
             packageName = "com.spotify.tv.android",
@@ -764,9 +885,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         debugMediaOverride.value = MediaMonitorState(hasAccess = true, activeMedia = media) to lyrics
     }
 
-    private fun createDebugArtwork(): ImageBitmap {
+    private fun createDebugArtwork(assetName: String): ImageBitmap {
         val decoded = runCatching {
-            getApplication<Application>().assets.open("debug_artwork.jpg").use { stream ->
+            getApplication<Application>().assets.open(assetName).use { stream ->
                 BitmapFactory.decodeStream(stream)
             }
         }.getOrNull()
@@ -834,6 +955,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             networkStatus = netStatus,
             mediaScreenEnabled = settings.mediaScreenEnabled,
             lyricsEnabled = settings.lyricsEnabled,
+            lyricsAnimation = settings.lyricsAnimation,
             hasSpicyLyricsKey = settings.spicyLyricsApiKey.isNotBlank(),
             lyricsState = if (settings.lyricsEnabled) bundle.lyrics else LyricsState.Idle,
             webSettingsUrl = bundle.webUrl,

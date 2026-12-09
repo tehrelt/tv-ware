@@ -120,13 +120,13 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.tvware.launcher.data.BackgroundMode
+import com.tvware.launcher.data.LyricsAnimation
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.data.LyricsState
 import com.tvware.launcher.data.LyricsSyncType
 import com.tvware.launcher.data.MediaSessionInfo
 import com.tvware.launcher.data.NetworkStatus
 import com.tvware.launcher.data.computePlaybackPositionMs
-import com.tvware.launcher.data.findActiveLyricLineIndex
 import com.tvware.launcher.data.formatMediaDuration
 import com.tvware.launcher.ui.components.NetworkStatusIndicator
 import com.tvware.launcher.ui.theme.LauncherColors
@@ -168,6 +168,7 @@ fun MediaScreen(
     isVisible: Boolean,
     lyricsEnabled: Boolean,
     lyricsState: LyricsState,
+    lyricsAnimation: LyricsAnimation,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -324,7 +325,7 @@ fun MediaScreen(
                     ) {
                         Column(
                             modifier = Modifier
-                                .weight(0.32f)
+                                .weight(0.25f)
                                 .animateContentSize(tween(durationMillis = 300, easing = FastOutSlowInEasing)),
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -334,7 +335,7 @@ fun MediaScreen(
                                 compact = true,
                             )
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             AnimatedContent(
                                 targetState = Pair(media.title, media.artist),
@@ -354,9 +355,9 @@ fun MediaScreen(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         style = TextStyle(
-                                            fontSize = 24.sp,
+                                            fontSize = 22.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            lineHeight = 30.sp,
+                                            lineHeight = 27.sp,
                                             color = LauncherColors.TextPrimary,
                                         ),
                                     )
@@ -368,7 +369,7 @@ fun MediaScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             style = TextStyle(
-                                                fontSize = 16.sp,
+                                                fontSize = 15.sp,
                                                 fontWeight = FontWeight.Normal,
                                                 color = LauncherColors.TextSecondary,
                                             ),
@@ -378,14 +379,14 @@ fun MediaScreen(
                             }
 
                             if (media.durationMs > 0L) {
-                                Spacer(modifier = Modifier.height(14.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 MediaProgressSection(
                                     media = media,
                                     isVisible = isVisible,
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             MediaChromeSlot(visible = controlsVisible, height = 56.dp) {
                                 MediaControlsRow(
@@ -417,17 +418,31 @@ fun MediaScreen(
                                 }
                             },
                             modifier = Modifier
-                                .weight(0.68f)
+                                .weight(0.75f)
                                 .fillMaxHeight(),
                             label = "lyricsPanel",
                         ) { slotState ->
                             when (slotState) {
-                                is LyricsData -> MediaLyricsPanel(
-                                    lyrics = slotState,
-                                    media = media,
-                                    isVisible = isVisible,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                                is LyricsData -> {
+                                    val clock = rememberLyricsPlaybackClock(slotState, media, isVisible)
+                                    if (lyricsAnimation == LyricsAnimation.APPLE &&
+                                        slotState.syncType != LyricsSyncType.STATIC
+                                    ) {
+                                        AppleLyricsPanel(
+                                            lyrics = slotState,
+                                            clock = clock,
+                                            isVisible = isVisible,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        MediaLyricsPanel(
+                                            lyrics = slotState,
+                                            clock = clock,
+                                            isVisible = isVisible,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
                                 else -> MediaLyricsLoadingPanel(
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -727,58 +742,13 @@ internal fun MediaArtworkCard(
 @Composable
 private fun MediaLyricsPanel(
     lyrics: LyricsData,
-    media: MediaSessionInfo,
+    clock: LyricsPlaybackClock,
     isVisible: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var currentPosMs by remember(
-        media.sessionKey,
-        media.positionMs,
-        media.positionUpdateTimeMs,
-        media.playbackSpeed,
-        media.durationMs,
-        media.isPlaying,
-    ) {
-        mutableLongStateOf(
-            computePlaybackPositionMs(
-                positionMs = media.positionMs,
-                durationMs = media.durationMs,
-                playbackSpeed = media.playbackSpeed,
-                lastUpdateElapsedMs = media.positionUpdateTimeMs,
-                nowElapsedMs = SystemClock.elapsedRealtime(),
-                isPlaying = media.isPlaying,
-            ),
-        )
-    }
+    val currentPosMs = clock.positionMs.longValue
 
-    LaunchedEffect(
-        isVisible,
-        lyrics.syncType,
-        media.sessionKey,
-        media.isPlaying,
-        media.positionMs,
-        media.positionUpdateTimeMs,
-        media.playbackSpeed,
-        media.durationMs,
-    ) {
-        while (isVisible && media.isPlaying) {
-            currentPosMs = computePlaybackPositionMs(
-                positionMs = media.positionMs,
-                durationMs = media.durationMs,
-                playbackSpeed = media.playbackSpeed,
-                lastUpdateElapsedMs = media.positionUpdateTimeMs,
-                nowElapsedMs = SystemClock.elapsedRealtime(),
-                isPlaying = true,
-            )
-            if (lyrics.syncType == LyricsSyncType.SYLLABLE) {
-                withFrameNanos { }
-            } else {
-                delay(32L)
-            }
-        }
-    }
-
-    val rawActiveIndex = findActiveLyricLineIndex(lyrics.lines, currentPosMs, lyrics.syncType)
+    val rawActiveIndex = clock.lineIndex.intValue
     val isSynced = lyrics.syncType != LyricsSyncType.STATIC
     val idleGap: Triple<Int, Long, Long>? = remember(lyrics, rawActiveIndex, currentPosMs, isSynced) {
         if (!isSynced || lyrics.lines.isEmpty()) {

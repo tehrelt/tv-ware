@@ -1,6 +1,7 @@
 package com.tvware.launcher.web
 
 import com.tvware.launcher.data.BackgroundMode
+import com.tvware.launcher.data.LyricsAnimation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ data class WebSettingsSnapshot(
     val mediaScreenEnabled: Boolean,
     val mediaAccessGranted: Boolean,
     val lyricsEnabled: Boolean,
+    val lyricsAnimation: LyricsAnimation,
     val hasSpicyLyricsKey: Boolean,
     val spicyLyricsKeyHint: String,
     val autoStartHapp: Boolean,
@@ -48,6 +50,7 @@ data class WebSettingsPatch(
     val gridColumns: Int? = null,
     val mediaScreenEnabled: Boolean? = null,
     val lyricsEnabled: Boolean? = null,
+    val lyricsAnimation: LyricsAnimation? = null,
     val spicyLyricsApiKey: String? = null,
     val clearSpicyLyricsKey: Boolean = false,
     val autoStartHapp: Boolean? = null,
@@ -296,6 +299,9 @@ class WebSettingsServer(
             gridColumns = gridColumns,
             mediaScreenEnabled = obj.optNullableBoolean("mediaScreenEnabled"),
             lyricsEnabled = obj.optNullableBoolean("lyricsEnabled"),
+            lyricsAnimation = obj.optNullableString("lyricsAnimation")?.let { raw ->
+                LyricsAnimation.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+            },
             spicyLyricsApiKey = obj.optNullableString("spicyLyricsApiKey"),
             clearSpicyLyricsKey = obj.optBoolean("clearSpicyLyricsKey", false),
             autoStartHapp = obj.optNullableBoolean("autoStartHapp"),
@@ -312,6 +318,7 @@ class WebSettingsServer(
         put("mediaScreenEnabled", snapshot.mediaScreenEnabled)
         put("mediaAccessGranted", snapshot.mediaAccessGranted)
         put("lyricsEnabled", snapshot.lyricsEnabled)
+        put("lyricsAnimation", snapshot.lyricsAnimation.name)
         put("hasSpicyLyricsKey", snapshot.hasSpicyLyricsKey)
         put("spicyLyricsKeyHint", snapshot.spicyLyricsKeyHint)
         put("autoStartHapp", snapshot.autoStartHapp)
