@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +63,7 @@ private val AppleLineStyle = TextStyle(
 )
 
 private val RestLift = 3.dp
-private const val GlowMaxAlpha = 0.12f
+private const val GlowMaxAlpha = 0.06f
 private const val GlowTailMs = 200L
 private const val GlowCullThreshold = 0.001f
 
@@ -228,6 +230,11 @@ private fun AppleLyricLine(
         var activeIndex = -1
         var activeLineTop = 0f
         var activeLineBottom = 0f
+        var activeWordStartX = 0f
+        var activeWordEndX = 0f
+        var activeWipeX = 0f
+        var activeLiftPx = 0f
+        var hasActiveWord = false
 
         when {
             mode == AppleLineMode.PAST || (mode == AppleLineMode.CURRENT && !hasSyllables) ->
@@ -249,9 +256,26 @@ private fun AppleLyricLine(
                     val visualLine = layout.getLineForOffset(range.start)
                     activeLineTop = layout.getLineTop(visualLine)
                     activeLineBottom = layout.getLineBottom(visualLine)
+
+                    // Lift the whole word, not the sung/unsung halves: a split between the
+                    // bright and dim layers would show a vertical step at the wipe edge.
+                    val word = appleWordSyllableRange(line.syllables, activeIndex)
+                    val wordStartChar = ranges[word.first].start
+                    val wordEndChar = ranges[word.last].end
+                    val wordStartX = layout.getHorizontalPosition(wordStartChar, usePrimaryDirection = true)
+                    val wordEndX = layout.appleEndX(wordEndChar)
+                    val sameVisualLine =
+                        layout.getLineForOffset(wordStartChar) == visualLine &&
+                            layout.getLineForOffset((wordEndChar - 1).coerceAtLeast(wordStartChar)) == visualLine
+                    activeWordStartX = if (sameVisualLine) wordStartX else startX
+                    activeWordEndX = if (sameVisualLine) wordEndX else endX
+                    activeWipeX = wipeX
+                    activeLiftPx = RestLift.toPx() * (1f - progress)
+                    hasActiveWord = true
+
                     brightPath.addRect(Rect(0f, 0f, size.width, activeLineTop))
-                    brightPath.addRect(Rect(0f, activeLineTop, wipeX, activeLineBottom))
-                    dimPath.addRect(Rect(wipeX, activeLineTop, size.width, activeLineBottom))
+                    brightPath.addRect(Rect(0f, activeLineTop, activeWordStartX, activeLineBottom))
+                    dimPath.addRect(Rect(activeWordEndX, activeLineTop, size.width, activeLineBottom))
                     dimPath.addRect(Rect(0f, activeLineBottom, size.width, size.height))
                 }
             }
@@ -271,16 +295,17 @@ private fun AppleLyricLine(
                     right = maxOf(firstBox.right, lastBox.right) + pad,
                     bottom = maxOf(firstBox.bottom, lastBox.bottom) + pad,
                 )
-                // Circle, not a rect: a rect with radius = height leaves a visible square seam.
+                val center = Offset(box.center.x, box.center.y - activeLiftPx)
+                val radius = (activeLineBottom - activeLineTop) * 1.2f
                 drawCircle(
                     brush = Brush.radialGradient(
                         0f to Color.White.copy(alpha = glowAlpha),
                         1f to Color.Transparent,
-                        center = box.center,
-                        radius = box.height,
+                        center = center,
+                        radius = radius,
                     ),
-                    radius = box.height,
-                    center = box.center,
+                    radius = radius,
+                    center = center,
                 )
             }
         }
@@ -291,6 +316,26 @@ private fun AppleLyricLine(
         translate(top = RestLift.toPx()) {
             clipPath(dimPath) {
                 drawText(layout, color = LauncherColors.TextSecondary)
+            }
+        }
+        if (hasActiveWord) {
+            translate(top = activeLiftPx) {
+                clipRect(
+                    left = activeWordStartX,
+                    top = activeLineTop,
+                    right = activeWipeX,
+                    bottom = activeLineBottom,
+                ) {
+                    drawText(layout, color = LauncherColors.TextPrimary)
+                }
+                clipRect(
+                    left = activeWipeX,
+                    top = activeLineTop,
+                    right = activeWordEndX,
+                    bottom = activeLineBottom,
+                ) {
+                    drawText(layout, color = LauncherColors.TextSecondary)
+                }
             }
         }
     }
