@@ -1,0 +1,37 @@
+package com.tvware.launcher.ui.screens
+
+import com.tvware.launcher.data.LyricSyllable
+import kotlin.math.max
+
+internal fun appleActiveSyllableIndex(syllables: List<LyricSyllable>, positionMs: Long): Int {
+    var active = -1
+    for (i in syllables.indices) {
+        if (syllables[i].startMs <= positionMs) active = i else break
+    }
+    return active
+}
+
+internal fun appleSyllableProgress(syllable: LyricSyllable, positionMs: Long): Float {
+    val duration = syllable.endMs - syllable.startMs
+    if (duration <= 0L) return if (positionMs >= syllable.startMs) 1f else 0f
+    val t = ((positionMs - syllable.startMs).toFloat() / duration).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+internal fun appleGlowIntensity(syllable: LyricSyllable, positionMs: Long, tailMs: Long): Float {
+    val duration = syllable.endMs - syllable.startMs
+    if (duration <= 0L) return 0f
+    val start = syllable.startMs
+    val end = syllable.endMs
+    val riseMs = max(1L, (duration * 0.2f).toLong())
+    val fallStart = max(start + riseMs, end - (duration * 0.25f).toLong())
+    val tailEnd = end + tailMs
+    val envelope = when {
+        positionMs < start || positionMs > tailEnd -> 0f
+        positionMs < start + riseMs -> (positionMs - start).toFloat() / riseMs
+        positionMs <= fallStart -> 1f
+        else -> 1f - (positionMs - fallStart).toFloat() / (tailEnd - fallStart)
+    }
+    val shortScale = (duration / 200f).coerceIn(0.35f, 1f)
+    return (envelope.coerceIn(0f, 1f)) * shortScale
+}
