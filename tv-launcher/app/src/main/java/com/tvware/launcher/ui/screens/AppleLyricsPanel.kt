@@ -20,6 +20,7 @@ import androidx.compose.runtime.LongState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -43,13 +44,13 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.tvware.launcher.data.LyricLine
 import com.tvware.launcher.data.LyricsData
+import com.tvware.launcher.data.LyricsIdleGap
 import com.tvware.launcher.ui.theme.LauncherColors
 
 private val AppleMainStyle = TextStyle(
@@ -95,8 +96,12 @@ private data class AppleLyricBlock(
     val primary: LyricLine?,
     val backgrounds: List<LyricLine>,
     val parallel: LyricLine?,
-    val next: LyricLine?,
 )
+
+private sealed interface AppleSlot {
+    data class Waiting(val gap: LyricsIdleGap) : AppleSlot
+    data class Lines(val block: AppleLyricBlock) : AppleSlot
+}
 
 @Composable
 internal fun AppleLyricsPanel(
@@ -108,19 +113,22 @@ internal fun AppleLyricsPanel(
     val primaryIndex = clock.lineIndex.intValue
     val backgroundIndices = clock.backgroundLines.value
     val parallelIndex = clock.parallelLineIndex.intValue
-    val nextIndex = clock.nextLineIndex.intValue
-    val primaryLine = lyrics.lines.getOrNull(primaryIndex) ?: lyrics.lines.firstOrNull()
+    val idleGap = clock.idleGap.value
+    val nextIndex = idleGap?.nextIndex ?: clock.nextLineIndex.intValue
     val nextLine = lyrics.lines.getOrNull(nextIndex)
-        ?: if (primaryIndex < 0) lyrics.lines.getOrNull(1) else null
 
-    val block = remember(lyrics, primaryIndex, backgroundIndices, parallelIndex, nextIndex) {
+    val block = remember(lyrics, primaryIndex, backgroundIndices, parallelIndex) {
         AppleLyricBlock(
             primaryIndex = primaryIndex,
-            primary = primaryLine,
+            primary = lyrics.lines.getOrNull(primaryIndex),
             backgrounds = backgroundIndices.mapNotNull { lyrics.lines.getOrNull(it) },
             parallel = lyrics.lines.getOrNull(parallelIndex),
-            next = nextLine,
         )
+    }
+    val slot = when {
+        idleGap != null -> AppleSlot.Waiting(idleGap)
+        block.primary != null -> AppleSlot.Lines(block)
+        else -> null
     }
 
     BoxWithConstraints(
@@ -128,73 +136,128 @@ internal fun AppleLyricsPanel(
         contentAlignment = Alignment.Center,
     ) {
         val widthPx = constraints.maxWidth.toFloat()
-        AnimatedContent(
-            targetState = block,
-            contentKey = { it.primaryIndex },
-            transitionSpec = {
-                (fadeIn(tween(360, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(360, easing = FastOutSlowInEasing)) { it / 6 })
-                    .togetherWith(
-                        fadeOut(tween(260, easing = FastOutSlowInEasing)) +
-                            slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { -it / 8 },
-                    )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = "appleLyricsBlock",
-        ) { currentBlock ->
-            val primary = currentBlock.primary ?: return@AnimatedContent
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                AppleLyricLine(
-                    line = primary,
-                    positionMs = clock.positionMs,
-                    mode = AppleLineMode.CURRENT,
-                    widthPx = widthPx,
-                    style = AppleMainStyle,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                currentBlock.backgrounds.forEach { background ->
-                    Spacer(Modifier.height(2.dp))
-                    AppleLyricLine(
-                        line = background,
-                        positionMs = clock.positionMs,
-                        mode = AppleLineMode.CURRENT,
-                        widthPx = widthPx,
-                        style = AppleBackgroundStyle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = 0.65f },
-                    )
-                }
-                currentBlock.parallel?.let { parallel ->
-                    Spacer(Modifier.height(4.dp))
-                    AppleLyricLine(
-                        line = parallel,
-                        positionMs = clock.positionMs,
-                        mode = AppleLineMode.CURRENT,
-                        widthPx = widthPx,
-                        style = AppleParallelStyle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = 0.82f },
-                    )
-                }
-                currentBlock.next?.let { next ->
-                    Spacer(Modifier.height(6.dp))
-                    AppleLyricLine(
-                        line = next,
-                        positionMs = clock.positionMs,
-                        mode = AppleLineMode.NEXT,
-                        widthPx = widthPx,
-                        style = AppleNextStyle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = 0.70f },
-                    )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            AnimatedContent(
+                targetState = slot,
+                contentKey = { current ->
+                    when (current) {
+                        is AppleSlot.Waiting -> "waiting"
+                        is AppleSlot.Lines -> current.block.primaryIndex
+                        null -> "empty"
+                    }
+                },
+                transitionSpec = {
+                    if (initialState is AppleSlot.Lines && targetState is AppleSlot.Lines) {
+                        (fadeIn(tween(320, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it })
+                            .togetherWith(
+                                fadeOut(tween(240, easing = FastOutSlowInEasing)) +
+                                    slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it },
+                            )
+                    } else {
+                        fadeIn(tween(240, easing = FastOutSlowInEasing))
+                            .togetherWith(fadeOut(tween(200, easing = FastOutSlowInEasing)))
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clipToBounds(),
+                label = "appleLyricsBlock",
+            ) { current ->
+                when (current) {
+                    is AppleSlot.Waiting -> AppleWaitingDots(current.gap, clock.positionMs)
+                    is AppleSlot.Lines -> AppleCurrentBlock(current.block, clock.positionMs, widthPx)
+                    null -> Unit
                 }
             }
+            nextLine?.let { next ->
+                Spacer(Modifier.height(6.dp))
+                AppleLyricLine(
+                    line = next,
+                    positionMs = clock.positionMs,
+                    mode = AppleLineMode.NEXT,
+                    widthPx = widthPx,
+                    style = AppleNextStyle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = 0.70f },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppleCurrentBlock(
+    block: AppleLyricBlock,
+    positionMs: LongState,
+    widthPx: Float,
+) {
+    val primary = block.primary ?: return
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AppleLyricLine(
+            line = primary,
+            positionMs = positionMs,
+            mode = AppleLineMode.CURRENT,
+            widthPx = widthPx,
+            style = AppleMainStyle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        block.backgrounds.forEach { background ->
+            Spacer(Modifier.height(2.dp))
+            AppleLyricLine(
+                line = background,
+                positionMs = positionMs,
+                mode = AppleLineMode.CURRENT,
+                widthPx = widthPx,
+                style = AppleBackgroundStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = 0.65f },
+            )
+        }
+        block.parallel?.let { parallel ->
+            Spacer(Modifier.height(4.dp))
+            AppleLyricLine(
+                line = parallel,
+                positionMs = positionMs,
+                mode = AppleLineMode.CURRENT,
+                widthPx = widthPx,
+                style = AppleParallelStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = 0.82f },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleWaitingDots(
+    gap: LyricsIdleGap,
+    positionMs: LongState,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val dotRadius = with(density) { 5.dp.toPx() }
+    val dotStep = with(density) { 18.dp.toPx() }
+    val startX = with(density) { (HorizontalInset + 5.dp).toPx() }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp),
+    ) {
+        val span = (gap.endMs - gap.startMs).coerceAtLeast(1L)
+        val progress = ((positionMs.longValue - gap.startMs).toFloat() / span).coerceIn(0f, 1f)
+        val y = size.height / 2f
+        repeat(3) { index ->
+            val dotProgress = ((progress - index / 3f) * 3f).coerceIn(0f, 1f)
+            val radius = dotRadius * (0.85f + 0.25f * dotProgress)
+            drawCircle(
+                color = LauncherColors.TextPrimary.copy(alpha = 0.22f + 0.78f * dotProgress),
+                radius = radius,
+                center = Offset(startX + index * dotStep, y),
+            )
         }
     }
 }
@@ -220,8 +283,6 @@ private fun AppleLyricLine(
             style = style.copy(
                 textAlign = if (line.isOppositeAligned) TextAlign.End else TextAlign.Start,
             ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             constraints = Constraints(minWidth = width, maxWidth = width),
         )
     }
