@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -174,7 +176,8 @@ private fun AppleLyricLine(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(textHeight),
+            .height(textHeight)
+            .semantics { contentDescription = line.text },
     ) {
         val pos = positionMs.longValue
         val hasSyllables = ranges.isNotEmpty()
