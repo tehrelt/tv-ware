@@ -6,23 +6,26 @@ import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.data.LyricsSyncType
 import com.tvware.launcher.data.MediaSessionInfo
 import com.tvware.launcher.data.computePlaybackPositionMs
-import com.tvware.launcher.data.findActiveLyricLineIndex
-import com.tvware.launcher.data.findParallelLyricLineIndex
+import com.tvware.launcher.data.findActiveLyricGroup
 import kotlinx.coroutines.delay
 
 @Stable
 internal class LyricsPlaybackClock(
     val positionMs: LongState,
     val lineIndex: IntState,
+    val backgroundLines: State<List<Int>>,
     val parallelLineIndex: IntState,
+    val nextLineIndex: IntState,
 )
 
 @Composable
@@ -54,7 +57,7 @@ internal fun rememberLyricsPlaybackClock(
             ),
         )
     }
-    val initialPrimary = findActiveLyricLineIndex(lyrics.lines, position.longValue, lyrics.syncType)
+    val initialGroup = findActiveLyricGroup(lyrics.lines, position.longValue, lyrics.syncType)
     val lineIndex = remember(
         lyrics.trackId,
         lyrics.syncType,
@@ -67,7 +70,21 @@ internal fun rememberLyricsPlaybackClock(
         media.isPlaying,
         syncOffsetMs,
     ) {
-        mutableIntStateOf(initialPrimary)
+        mutableIntStateOf(initialGroup.primaryIndex)
+    }
+    val backgroundLines = remember(
+        lyrics.trackId,
+        lyrics.syncType,
+        lyrics.lines,
+        media.sessionKey,
+        media.positionMs,
+        media.positionUpdateTimeMs,
+        media.playbackSpeed,
+        media.durationMs,
+        media.isPlaying,
+        syncOffsetMs,
+    ) {
+        mutableStateOf(initialGroup.backgroundIndices)
     }
     val parallelLineIndex = remember(
         lyrics.trackId,
@@ -81,9 +98,21 @@ internal fun rememberLyricsPlaybackClock(
         media.isPlaying,
         syncOffsetMs,
     ) {
-        mutableIntStateOf(
-            findParallelLyricLineIndex(lyrics.lines, position.longValue, initialPrimary, lyrics.syncType),
-        )
+        mutableIntStateOf(initialGroup.parallelIndex)
+    }
+    val nextLineIndex = remember(
+        lyrics.trackId,
+        lyrics.syncType,
+        lyrics.lines,
+        media.sessionKey,
+        media.positionMs,
+        media.positionUpdateTimeMs,
+        media.playbackSpeed,
+        media.durationMs,
+        media.isPlaying,
+        syncOffsetMs,
+    ) {
+        mutableIntStateOf(initialGroup.nextIndex)
     }
 
     LaunchedEffect(
@@ -109,10 +138,15 @@ internal fun rememberLyricsPlaybackClock(
                 isPlaying = true,
                 offsetMs = syncOffsetMs.toLong(),
             )
-            val nextIndex = findActiveLyricLineIndex(lyrics.lines, position.longValue, lyrics.syncType)
-            if (nextIndex != lineIndex.intValue) lineIndex.intValue = nextIndex
-            val nextParallel = findParallelLyricLineIndex(lyrics.lines, position.longValue, nextIndex, lyrics.syncType)
-            if (nextParallel != parallelLineIndex.intValue) parallelLineIndex.intValue = nextParallel
+            val group = findActiveLyricGroup(lyrics.lines, position.longValue, lyrics.syncType)
+            if (group.primaryIndex != lineIndex.intValue) lineIndex.intValue = group.primaryIndex
+            if (group.backgroundIndices != backgroundLines.value) {
+                backgroundLines.value = group.backgroundIndices
+            }
+            if (group.parallelIndex != parallelLineIndex.intValue) {
+                parallelLineIndex.intValue = group.parallelIndex
+            }
+            if (group.nextIndex != nextLineIndex.intValue) nextLineIndex.intValue = group.nextIndex
             if (lyrics.syncType == LyricsSyncType.SYLLABLE) {
                 withFrameNanos { }
             } else {
@@ -121,5 +155,5 @@ internal fun rememberLyricsPlaybackClock(
         }
     }
 
-    return LyricsPlaybackClock(position, lineIndex, parallelLineIndex)
+    return LyricsPlaybackClock(position, lineIndex, backgroundLines, parallelLineIndex, nextLineIndex)
 }
