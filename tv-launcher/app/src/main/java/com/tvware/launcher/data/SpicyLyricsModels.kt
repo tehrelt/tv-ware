@@ -274,10 +274,12 @@ internal fun findActiveLyricGroup(
         }
     }
 
+    // Show every backing phrase with its lead line from the moment the lead
+    // becomes current, even before the backing phrase starts singing.
     val backgrounds = mutableListOf<Int>()
     var i = mainIndex + 1
     while (i < lines.size && lines[i].isBackground) {
-        if (positionMs >= lines[i].startMs && positionMs <= lines[i].endMs) backgrounds += i
+        backgrounds += i
         i++
     }
 
