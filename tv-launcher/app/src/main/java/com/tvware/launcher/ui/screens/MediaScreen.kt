@@ -324,7 +324,7 @@ fun MediaScreen(
                     ) {
                         Column(
                             modifier = Modifier
-                                .weight(0.32f)
+                                .weight(0.25f)
                                 .animateContentSize(tween(durationMillis = 300, easing = FastOutSlowInEasing)),
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -334,7 +334,7 @@ fun MediaScreen(
                                 compact = true,
                             )
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             AnimatedContent(
                                 targetState = Pair(media.title, media.artist),
@@ -354,9 +354,9 @@ fun MediaScreen(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         style = TextStyle(
-                                            fontSize = 24.sp,
+                                            fontSize = 22.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            lineHeight = 30.sp,
+                                            lineHeight = 27.sp,
                                             color = LauncherColors.TextPrimary,
                                         ),
                                     )
@@ -368,7 +368,7 @@ fun MediaScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             style = TextStyle(
-                                                fontSize = 16.sp,
+                                                fontSize = 15.sp,
                                                 fontWeight = FontWeight.Normal,
                                                 color = LauncherColors.TextSecondary,
                                             ),
@@ -378,14 +378,14 @@ fun MediaScreen(
                             }
 
                             if (media.durationMs > 0L) {
-                                Spacer(modifier = Modifier.height(14.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 MediaProgressSection(
                                     media = media,
                                     isVisible = isVisible,
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             MediaChromeSlot(visible = controlsVisible, height = 56.dp) {
                                 MediaControlsRow(
@@ -417,7 +417,7 @@ fun MediaScreen(
                                 }
                             },
                             modifier = Modifier
-                                .weight(0.68f)
+                                .weight(0.75f)
                                 .fillMaxHeight(),
                             label = "lyricsPanel",
                         ) { slotState ->
