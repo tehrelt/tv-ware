@@ -570,21 +570,11 @@ internal fun MediaBackdrop(
         scrimAlpha = 0.72f,
     )
 
-    Crossfade(
-        targetState = artwork,
-        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-        label = "backdropArtwork",
-    ) { currentArtwork ->
-        if (currentArtwork != null) {
-            WarpedArtwork(
-                artwork = currentArtwork,
-                animate = animate,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = 0.85f },
-            )
-        }
-    }
+    FluidBackground(
+        artwork = artwork,
+        animate = animate,
+        modifier = Modifier.fillMaxSize(),
+    )
     Crossfade(
         targetState = artwork != null,
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
@@ -603,6 +593,7 @@ internal fun MediaBackdrop(
         }
         Box(Modifier.fillMaxSize().background(scrim))
     }
+    FluidDither(Modifier.fillMaxSize())
 }
 
 @Composable

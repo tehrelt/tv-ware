@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -59,18 +60,21 @@ private val AppleMainStyle = TextStyle(
     fontSize = 40.sp,
     fontWeight = FontWeight.SemiBold,
     lineHeight = 46.sp,
+    shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 2f), blurRadius = 6f),
 )
 
 private val AppleBackgroundStyle = TextStyle(
     fontSize = 26.sp,
     fontWeight = FontWeight.Medium,
     lineHeight = 32.sp,
+    shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 2f), blurRadius = 6f),
 )
 
 private val AppleParallelStyle = TextStyle(
     fontSize = 34.sp,
     fontWeight = FontWeight.Medium,
     lineHeight = 40.sp,
+    shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 2f), blurRadius = 6f),
 )
 
 private val FloatLift = 3.dp
