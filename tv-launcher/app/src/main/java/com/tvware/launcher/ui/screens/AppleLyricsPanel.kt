@@ -57,9 +57,9 @@ import com.tvware.launcher.ui.theme.LauncherColors
 import kotlin.math.abs
 
 private val AppleLineStyle = TextStyle(
-    fontSize = 32.sp,
+    fontSize = 40.sp,
     fontWeight = FontWeight.SemiBold,
-    lineHeight = 38.sp,
+    lineHeight = 46.sp,
 )
 
 private val RestLift = 3.dp
@@ -76,7 +76,7 @@ internal fun AppleLyricsPanel(
     isVisible: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val slotHeight = 96.dp
+    val slotHeight = 128.dp
     val viewport = slotHeight * 2
     val listState = rememberLazyListState()
     val displayIndex = clock.lineIndex.intValue.coerceAtLeast(0)
