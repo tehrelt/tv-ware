@@ -22,6 +22,7 @@ import com.tvware.launcher.data.BackgroundMode
 import com.tvware.launcher.data.LauncherSettings
 import com.tvware.launcher.data.LyricLine
 import com.tvware.launcher.data.LyricSyllable
+import com.tvware.launcher.data.LyricsAnimation
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.data.LyricsState
 import com.tvware.launcher.data.LyricsSyncType
@@ -71,6 +72,7 @@ data class LauncherUiState(
     val networkStatus: NetworkStatus = NetworkStatus(),
     val mediaScreenEnabled: Boolean = true,
     val lyricsEnabled: Boolean = true,
+    val lyricsAnimation: LyricsAnimation = LyricsAnimation.KARAOKE,
     val hasSpicyLyricsKey: Boolean = false,
     val lyricsState: LyricsState = LyricsState.Idle,
     val webSettingsUrl: String? = null,
@@ -603,6 +605,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 mediaScreenEnabled = settings.mediaScreenEnabled,
                 mediaAccessGranted = mediaMonitor.state.value.hasAccess,
                 lyricsEnabled = settings.lyricsEnabled,
+                lyricsAnimation = settings.lyricsAnimation,
                 hasSpicyLyricsKey = key.isNotEmpty(),
                 spicyLyricsKeyHint = hint,
                 autoStartHapp = settings.autoStartHapp,
@@ -620,6 +623,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             patch.gridColumns?.let { preferences.setGridColumns(it) }
             patch.mediaScreenEnabled?.let { preferences.setMediaScreenEnabled(it) }
             patch.lyricsEnabled?.let { preferences.setLyricsEnabled(it) }
+            patch.lyricsAnimation?.let { preferences.setLyricsAnimationStyle(it) }
             patch.spicyLyricsApiKey?.let { preferences.setSpicyLyricsApiKey(it) }
             if (patch.clearSpicyLyricsKey) {
                 preferences.setSpicyLyricsApiKey("")
@@ -951,6 +955,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             networkStatus = netStatus,
             mediaScreenEnabled = settings.mediaScreenEnabled,
             lyricsEnabled = settings.lyricsEnabled,
+            lyricsAnimation = settings.lyricsAnimation,
             hasSpicyLyricsKey = settings.spicyLyricsApiKey.isNotBlank(),
             lyricsState = if (settings.lyricsEnabled) bundle.lyrics else LyricsState.Idle,
             webSettingsUrl = bundle.webUrl,
