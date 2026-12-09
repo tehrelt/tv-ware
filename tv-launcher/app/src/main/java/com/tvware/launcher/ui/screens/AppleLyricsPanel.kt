@@ -26,15 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -56,7 +58,6 @@ import com.tvware.launcher.data.LyricLine
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.ui.theme.LauncherColors
 import kotlin.math.abs
-import kotlin.math.pow
 
 private val AppleLineStyle = TextStyle(
     fontSize = 40.sp,
@@ -64,10 +65,17 @@ private val AppleLineStyle = TextStyle(
     lineHeight = 46.sp,
 )
 
-private val RestLift = 3.dp
-private const val GlowMaxAlpha = 0.06f
-private const val GlowTailMs = 200L
+private val FloatLift = 3.dp
+private val GlowMinRadius = 4.dp
+private val GlowMaxRadius = 12.dp
+private val HorizontalInset = 12.dp
+private val VerticalInset = 10.dp
+private const val DimAlpha = 0.35f
+private const val GlowMaxAlpha = 0.04f
 private const val GlowCullThreshold = 0.001f
+private const val ScaleMax = 0.08f
+private const val FloatRise = 0.25f
+private const val FloatFallStart = 0.65f
 
 private enum class AppleLineMode { CURRENT, NEXT, PAST }
 
@@ -128,7 +136,7 @@ internal fun AppleLyricsPanel(
                     drawContent()
                     if (size.height <= 0f) return@drawWithContent
                     // Short fade: the current line starts 10dp into the slot and must not be faded.
-                    val topFade = (10.dp.toPx() / size.height).coerceIn(0f, 0.5f)
+                    val topFade = (6.dp.toPx() / size.height).coerceIn(0f, 0.5f)
                     val bottomFade = (16.dp.toPx() / size.height).coerceIn(0f, 0.5f)
                     drawRect(
                         brush = Brush.verticalGradient(
@@ -167,7 +175,7 @@ internal fun AppleLyricsPanel(
                     targetValue = when {
                         isPast || isPrimary -> 1f
                         isParallel -> if (line.isBackground) 0.70f else 0.82f
-                        else -> 0.55f
+                        else -> 0.85f
                     },
                     animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
                     label = "appleLineAlpha",
@@ -208,8 +216,11 @@ private fun AppleLyricLine(
 ) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val layout = remember(line.text, widthPx, line.isOppositeAligned, density) {
-        val width = widthPx.toInt().coerceAtLeast(0)
+    val horizontalInsetPx = with(density) { HorizontalInset.toPx() }
+    val verticalInsetPx = with(density) { VerticalInset.toPx() }
+    val textWidthPx = (widthPx - horizontalInsetPx * 2f).coerceAtLeast(1f)
+    val layout = remember(line.text, textWidthPx, line.isOppositeAligned, density) {
+        val width = textWidthPx.toInt().coerceAtLeast(1)
         measurer.measure(
             text = AnnotatedString(line.text),
             style = AppleLineStyle.copy(
@@ -225,9 +236,8 @@ private fun AppleLyricLine(
     }
     // Fixed two-line box keeps the first baseline steady between one- and two-line rows.
     val rowHeight = with(density) {
-        maxOf(layout.size.height.toDp(), (AppleLineStyle.lineHeight * 2f).toDp())
+        maxOf(layout.size.height.toDp(), (AppleLineStyle.lineHeight * 2f).toDp()) + VerticalInset * 2
     }
-    val fontSizePx = with(density) { AppleLineStyle.fontSize.toPx() }
 
     Canvas(
         modifier = modifier
@@ -239,21 +249,18 @@ private fun AppleLyricLine(
         val hasSyllables = ranges.isNotEmpty()
         val brightPath = Path()
         val dimPath = Path()
+        val dimColor = LauncherColors.TextPrimary.copy(alpha = DimAlpha)
+        val x0 = horizontalInsetPx
+        val y0 = verticalInsetPx
+        val textOffset = Offset(x0, y0)
         val fullRect = Rect(0f, 0f, size.width, size.height)
 
         var activeIndex = -1
         var activeLineTop = 0f
         var activeLineBottom = 0f
-        var activeWordStartX = 0f
-        var activeWordEndX = 0f
-        var activeWordStartChar = 0
-        var activeWordEndChar = 0
-        var activeCharIndex = 0
-        var activeWordProgress = 0f
-        var activeWordLiftPx = 0f
-        var activeLetterY = 0f
-        var activeWipeX = 0f
-        var hasActiveWord = false
+        var activeSyllableStartX = 0f
+        var activeSyllableEndX = 0f
+        var activeSyllableProgress = 0f
 
         when {
             mode == AppleLineMode.PAST || (mode == AppleLineMode.CURRENT && !hasSyllables) ->
@@ -271,118 +278,124 @@ private fun AppleLyricLine(
                     val startX = layout.getHorizontalPosition(range.start, usePrimaryDirection = true)
                     val endX = layout.appleEndX(range.end)
                     val progress = appleSyllableProgress(line.syllables[activeIndex], pos)
-                    val wipeX = lerp(startX, endX, progress)
                     val visualLine = layout.getLineForOffset(range.start)
-                    activeLineTop = layout.getLineTop(visualLine)
-                    activeLineBottom = layout.getLineBottom(visualLine)
-
-                    // Lift the whole word, not the sung/unsung halves: a split between the
-                    // bright and dim layers would show a vertical step at the wipe edge.
-                    val word = appleWordSyllableRange(line.syllables, activeIndex)
-                    val wordStartChar = ranges[word.first].start
-                    val wordEndChar = ranges[word.last].end
-                    val wordStartX = layout.getHorizontalPosition(wordStartChar, usePrimaryDirection = true)
-                    val wordEndX = layout.appleEndX(wordEndChar)
-                    val sameVisualLine =
-                        layout.getLineForOffset(wordStartChar) == visualLine &&
-                            layout.getLineForOffset((wordEndChar - 1).coerceAtLeast(wordStartChar)) == visualLine
-                    activeWordStartX = if (sameVisualLine) wordStartX else startX
-                    activeWordEndX = if (sameVisualLine) wordEndX else endX
-                    activeWordStartChar = wordStartChar
-                    activeWordEndChar = wordEndChar
-                    activeWordProgress = progress
-                    activeWipeX = wipeX
-                    activeWordLiftPx = RestLift.toPx() * (1f - progress)
-                    activeCharIndex = wordStartChar
-                    var bestDistance = Float.MAX_VALUE
-                    for (charIndex in wordStartChar until wordEndChar) {
-                        val charBox = layout.getBoundingBox(charIndex)
-                        val center = (charBox.left + charBox.right) * 0.5f
-                        val distance = abs(center - wipeX)
-                        if (distance < bestDistance) {
-                            bestDistance = distance
-                            activeCharIndex = charIndex
-                        }
-                    }
-                    activeLetterY = fontSizePx * appleLetterYOffset(progress) * 2f
-                    hasActiveWord = true
-
+                    activeSyllableStartX = startX
+                    activeSyllableEndX = endX
+                    activeSyllableProgress = progress
+                    activeLineTop = layout.getLineTop(visualLine) + y0
+                    activeLineBottom = layout.getLineBottom(visualLine) + y0
                     brightPath.addRect(Rect(0f, 0f, size.width, activeLineTop))
-                    brightPath.addRect(Rect(0f, activeLineTop, activeWordStartX, activeLineBottom))
-                    dimPath.addRect(Rect(activeWordEndX, activeLineTop, size.width, activeLineBottom))
+                    brightPath.addRect(Rect(x0, activeLineTop, x0 + startX, activeLineBottom))
+                    dimPath.addRect(Rect(x0 + endX, activeLineTop, size.width, activeLineBottom))
                     dimPath.addRect(Rect(0f, activeLineBottom, size.width, size.height))
                 }
             }
         }
 
+        clipPath(brightPath) {
+            drawText(layout, color = LauncherColors.TextPrimary, topLeft = textOffset)
+        }
+        clipPath(dimPath) {
+            drawText(layout, color = dimColor, topLeft = textOffset)
+        }
+
         if (mode == AppleLineMode.CURRENT && activeIndex >= 0) {
             val syllable = line.syllables[activeIndex]
-            val glowAlpha = appleGlowIntensity(syllable, pos, GlowTailMs) * GlowMaxAlpha
-            if (glowAlpha > GlowCullThreshold) {
-                val range = ranges[activeIndex]
-                val firstBox = layout.getBoundingBox(range.start)
-                val lastBox = layout.getBoundingBox((range.end - 1).coerceAtLeast(range.start))
-                val pad = (activeLineBottom - activeLineTop) * 0.35f
-                val box = Rect(
-                    left = minOf(firstBox.left, lastBox.left) - pad,
-                    top = minOf(firstBox.top, lastBox.top) - pad,
-                    right = maxOf(firstBox.right, lastBox.right) + pad,
-                    bottom = maxOf(firstBox.bottom, lastBox.bottom) + pad,
-                )
-                val center = Offset(box.center.x, box.center.y - activeWordLiftPx - activeLetterY)
-                val radius = (activeLineBottom - activeLineTop) * 1.2f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0f to Color.White.copy(alpha = glowAlpha),
-                        1f to Color.Transparent,
-                        center = center,
-                        radius = radius,
-                    ),
-                    radius = radius,
-                    center = center,
-                )
-            }
-        }
+            val range = ranges[activeIndex]
+            val startX = activeSyllableStartX
+            val endX = activeSyllableEndX
+            val durationMs = (syllable.endMs - syllable.startMs).coerceAtLeast(1L)
+            val wipeX = lerp(startX, endX, activeSyllableProgress)
+            val syllableWidth = (endX - startX).coerceAtLeast(1f)
+            val durationFactor = ((durationMs - 350f) / 900f).coerceIn(0f, 1f)
 
-        clipPath(brightPath) {
-            drawText(layout, color = LauncherColors.TextPrimary)
-        }
-        translate(top = RestLift.toPx()) {
-            clipPath(dimPath) {
-                drawText(layout, color = LauncherColors.TextSecondary)
-            }
-        }
-        if (hasActiveWord) {
-            // Spicy Lyrics' proximity wave: only the active letter and its close
-            // neighbours scale/lift; the falloff makes a wave pass through the word.
-            for (charIndex in activeWordStartChar until activeWordEndChar) {
+            for (charIndex in range.start until range.end) {
                 val charBox = layout.getBoundingBox(charIndex)
                 if (charBox.width <= 0f || charBox.height <= 0f) continue
-                val distance = abs(charIndex - activeCharIndex).toFloat()
-                val falloff = 1f / (1f + distance.pow(2.8f))
-                val scale = 1f + (appleLetterScale(activeWordProgress) - 1f) * falloff
-                val letterY = fontSizePx * appleLetterYOffset(activeWordProgress) * 2f * falloff
-                val line = layout.getLineForOffset(charIndex)
-                val pivot = Offset(charBox.center.x, layout.getLineBaseline(line))
+                val charLine = layout.getLineForOffset(charIndex)
+                val baselineY = layout.getLineBaseline(charLine) + y0
+                val startFraction = ((charBox.left - startX) / syllableWidth).coerceIn(0f, 1f)
+                val endFraction = ((charBox.right - startX) / syllableWidth).coerceIn(0f, 1f)
+                val charStart = syllable.startMs + (durationMs * startFraction).toLong()
+                val charEnd = syllable.startMs + (durationMs * endFraction).toLong()
+                val charProgress = when {
+                    charEnd <= charStart -> if (pos >= charEnd) 1f else 0f
+                    else -> ((pos - charStart).toFloat() / (charEnd - charStart)).coerceIn(0f, 1f)
+                }
+                val envelope = appleFloatEnvelope(charProgress)
+                val liftPx = FloatLift.toPx() * envelope
+                val scale = 1f + ScaleMax * durationFactor * envelope
+                val glowAlpha = GlowMaxAlpha * durationFactor * envelope
+                val charCenterX = x0 + charBox.center.x
+                val charCenterY = y0 + charBox.center.y
+
+                if (glowAlpha > GlowCullThreshold) {
+                    val radius = lerp(GlowMinRadius.toPx(), GlowMaxRadius.toPx(), durationFactor)
+                    val center = Offset(charCenterX, charCenterY - liftPx)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0f to Color.White.copy(alpha = glowAlpha),
+                            1f to Color.Transparent,
+                            center = center,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = center,
+                    )
+                }
+
                 withTransform({
-                    translate(left = 0f, top = activeWordLiftPx + letterY)
-                    scale(scaleX = scale, scaleY = scale, pivot = pivot)
+                    translate(left = 0f, top = -liftPx)
+                    scale(
+                        scaleX = scale,
+                        scaleY = scale,
+                        pivot = Offset(charCenterX, baselineY),
+                    )
                 }) {
-                    clipRect(charBox.left, charBox.top, charBox.right, charBox.bottom) {
-                        when {
-                            charBox.right <= activeWipeX ->
-                                drawText(layout, color = LauncherColors.TextPrimary)
+                    val left = x0 + charBox.left
+                    val top = y0 + charBox.top
+                    val right = x0 + charBox.right
+                    val bottom = y0 + charBox.bottom
+                    val wipe = x0 + wipeX
+                    when {
+                        charBox.right <= wipeX -> clipRect(left, top, right, bottom) {
+                            drawText(layout, color = LauncherColors.TextPrimary, topLeft = textOffset)
+                        }
 
-                            charBox.left >= activeWipeX ->
-                                drawText(layout, color = LauncherColors.TextSecondary)
+                        charBox.left >= wipeX -> clipRect(left, top, right, bottom) {
+                            drawText(layout, color = dimColor, topLeft = textOffset)
+                        }
 
-                            else -> {
-                                clipRect(charBox.left, charBox.top, activeWipeX, charBox.bottom) {
-                                    drawText(layout, color = LauncherColors.TextPrimary)
+                        else -> {
+                            // Dim underlay, then the bright glyph with a soft
+                            // horizontal mask at the wipe edge.
+                            clipRect(left, top, right, bottom) {
+                                drawText(layout, color = dimColor, topLeft = textOffset)
+                            }
+                            drawIntoCanvas { canvas ->
+                                val bounds = Rect(left, top, right, bottom)
+                                canvas.saveLayer(bounds, Paint())
+                                clipRect(left, top, right, bottom) {
+                                    drawText(
+                                        layout,
+                                        color = LauncherColors.TextPrimary,
+                                        topLeft = textOffset,
+                                    )
                                 }
-                                clipRect(activeWipeX, charBox.top, charBox.right, charBox.bottom) {
-                                    drawText(layout, color = LauncherColors.TextSecondary)
-                                }
+                                val feather = (charBox.width * 0.3f)
+                                    .coerceIn(4.dp.toPx(), 14.dp.toPx())
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        0f to Color.White,
+                                        1f to Color.Transparent,
+                                        startX = wipe - feather,
+                                        endX = wipe + feather,
+                                    ),
+                                    topLeft = Offset(left, top),
+                                    size = Size(right - left, bottom - top),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                                canvas.restore()
                             }
                         }
                     }
@@ -392,22 +405,16 @@ private fun AppleLyricLine(
     }
 }
 
-private fun appleLetterScale(progress: Float): Float {
+private fun appleFloatEnvelope(progress: Float): Float {
     val p = progress.coerceIn(0f, 1f)
-    return if (p <= 0.7f) {
-        lerp(0.95f, 1.175f, p / 0.7f)
-    } else {
-        lerp(1.175f, 1f, (p - 0.7f) / 0.3f)
-    }
+    val rise = smoothStep01(p / FloatRise)
+    val fall = 1f - smoothStep01((p - FloatFallStart) / (1f - FloatFallStart))
+    return rise * fall
 }
 
-private fun appleLetterYOffset(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    return if (p <= 0.9f) {
-        lerp(0.01f, -1f / 56f, p / 0.9f)
-    } else {
-        lerp(-1f / 56f, 0f, (p - 0.9f) / 0.1f)
-    }
+private fun smoothStep01(value: Float): Float {
+    val t = value.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 private fun TextLayoutResult.appleEndX(endChar: Int): Float {
