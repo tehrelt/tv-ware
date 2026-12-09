@@ -185,8 +185,14 @@ class SpicyLyricsTest {
             ActiveLyricGroup(0, listOf(1), -1, 2),
             findActiveLyricGroup(lines, 3_000L, LyricsSyncType.LINE),
         )
+        // The backing phrase shows with its lead before its own start time.
         assertEquals(
-            ActiveLyricGroup(0, emptyList(), -1, 2),
+            ActiveLyricGroup(0, listOf(1), -1, 2),
+            findActiveLyricGroup(lines, 1_500L, LyricsSyncType.LINE),
+        )
+        // It also stays under the lead after it has finished singing.
+        assertEquals(
+            ActiveLyricGroup(0, listOf(1), -1, 2),
             findActiveLyricGroup(lines, 5_000L, LyricsSyncType.LINE),
         )
         assertEquals(
