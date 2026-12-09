@@ -131,6 +131,29 @@ class MediaStateTest {
     }
 
     @Test
+    fun crossfadeResyncDelayDetectsOnlyAutomaticTransitionsNearTrackEnd() {
+        val now = 500_000L
+        val playing = mediaInfo(
+            positionMs = 165_900L,
+            positionUpdateTimeMs = now,
+            durationMs = 172_000L,
+        )
+        val next = mediaInfo(title = "Next", positionMs = 50L, positionUpdateTimeMs = now)
+
+        assertEquals(7_600L, crossfadeResyncDelayMs(playing, next, now))
+        assertEquals(
+            7_600L,
+            crossfadeResyncDelayMs(playing.copy(positionMs = 160_900L, positionUpdateTimeMs = now - 5_000L), next, now),
+        )
+        assertNull(crossfadeResyncDelayMs(playing.copy(positionMs = 30_000L), next, now))
+        assertNull(crossfadeResyncDelayMs(playing.copy(positionMs = 172_000L), next, now))
+        assertNull(crossfadeResyncDelayMs(playing.copy(positionMs = 170_500L), next, now))
+        assertNull(crossfadeResyncDelayMs(playing.copy(isPlaying = false), next, now))
+        assertNull(crossfadeResyncDelayMs(playing.copy(sessionKey = "other"), next, now))
+        assertNull(crossfadeResyncDelayMs(playing, next.copy(title = "Track"), now))
+    }
+
+    @Test
     fun formatMediaDurationFormatsMinutesAndHours() {
         assertEquals("0:00", formatMediaDuration(-100L))
         assertEquals("0:09", formatMediaDuration(9_000L))
@@ -294,4 +317,29 @@ class MediaStateTest {
         )
         assertFalse(disabled.isVisible)
     }
+
+    private fun mediaInfo(
+        title: String = "Track",
+        sessionKey: String = "session",
+        positionMs: Long = 0L,
+        positionUpdateTimeMs: Long = 0L,
+        durationMs: Long = 180_000L,
+        isPlaying: Boolean = true,
+    ) = MediaSessionInfo(
+        sessionKey = sessionKey,
+        packageName = "com.spotify.tv.android",
+        appLabel = "Spotify",
+        title = title,
+        artist = "Artist",
+        album = "Album",
+        isPlaying = isPlaying,
+        isPaused = !isPlaying,
+        durationMs = durationMs,
+        positionMs = positionMs,
+        playbackSpeed = if (isPlaying) 1f else 0f,
+        positionUpdateTimeMs = positionUpdateTimeMs,
+        canPlayPause = true,
+        canSkipPrevious = true,
+        canSkipNext = true,
+    )
 }
