@@ -31,11 +31,24 @@ internal fun appleActiveSyllableIndex(syllables: List<LyricSyllable>, positionMs
     return active
 }
 
+/**
+ * The contiguous word that contains [activeIndex]. A syllable with
+ * `isPartOfWord = false` starts a new word; following `true` syllables attach to it.
+ */
+internal fun appleWordSyllableRange(syllables: List<LyricSyllable>, activeIndex: Int): IntRange {
+    if (activeIndex !in syllables.indices) return IntRange.EMPTY
+    var start = activeIndex
+    while (start > 0 && syllables[start].isPartOfWord) start--
+    var end = activeIndex
+    while (end + 1 < syllables.size && syllables[end + 1].isPartOfWord) end++
+    return start..end
+}
+
 internal fun appleSyllableProgress(syllable: LyricSyllable, positionMs: Long): Float {
     val duration = syllable.endMs - syllable.startMs
     if (duration <= 0L) return if (positionMs >= syllable.startMs) 1f else 0f
-    val t = ((positionMs - syllable.startMs).toFloat() / duration).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
+    // Linear: the wipe must track the sung audio; smoothstep's slow start reads as a lag.
+    return ((positionMs - syllable.startMs).toFloat() / duration).coerceIn(0f, 1f)
 }
 
 internal fun appleGlowIntensity(syllable: LyricSyllable, positionMs: Long, tailMs: Long): Float {
