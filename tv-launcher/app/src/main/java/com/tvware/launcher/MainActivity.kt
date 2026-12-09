@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import com.tvware.launcher.data.AppInfo
+import com.tvware.launcher.data.LyricsAnimation
 import com.tvware.launcher.data.MediaNotificationListenerService
 import com.tvware.launcher.ui.LauncherViewModel
 import com.tvware.launcher.ui.components.AppContextDialog
@@ -87,6 +88,15 @@ class MainActivity : ComponentActivity() {
                         uiState = state,
                         onRequestMediaAccess = ::openMediaAccessSettings,
                         onRetryServer = model::startWebSettingsServer,
+                        onDebugApplePreview = if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            {
+                                model.setLyricsAnimationStyle(LyricsAnimation.APPLE)
+                                model.setDebugMediaPreview(enabled = true, positionMs = 4_000L, isPlaying = true)
+                                settings = false
+                            }
+                        } else {
+                            null
+                        },
                         onBack = { settings = false },
                     )
                 } else if (updates) {
