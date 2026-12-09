@@ -63,6 +63,13 @@ private val AppleMainStyle = TextStyle(
     shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 2f), blurRadius = 6f),
 )
 
+private val AppleNextStyle = TextStyle(
+    fontSize = 32.sp,
+    fontWeight = FontWeight.SemiBold,
+    lineHeight = 38.sp,
+    shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 2f), blurRadius = 6f),
+)
+
 private val AppleBackgroundStyle = TextStyle(
     fontSize = 26.sp,
     fontWeight = FontWeight.Medium,
@@ -222,7 +229,7 @@ private fun AppleNextLine(
         positionMs = positionMs,
         mode = AppleLineMode.NEXT,
         widthPx = widthPx,
-        style = AppleMainStyle,
+        style = AppleNextStyle,
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = 0.70f },
