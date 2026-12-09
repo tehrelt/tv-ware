@@ -2,6 +2,7 @@ package com.tvware.launcher.data
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -126,6 +127,64 @@ class SpicyLyricsTest {
         assertEquals(0, findActiveLyricLineIndex(lines, 3500L, LyricsSyncType.LINE))
         assertEquals(1, findActiveLyricLineIndex(lines, 4000L, LyricsSyncType.LINE))
         assertEquals(-1, findActiveLyricLineIndex(lines, 4000L, LyricsSyncType.STATIC))
+    }
+
+    @Test
+    fun parseSpicyLyricsResponseParsesBackgroundVocalGroups() {
+        val json = """
+            {
+              "Status": 200,
+              "Body": {
+                "id": "bg",
+                "Type": "Syllable",
+                "Content": [
+                  {
+                    "Type": "Vocal",
+                    "OppositeAligned": false,
+                    "Lead": {
+                      "StartTime": 1.0,
+                      "EndTime": 3.0,
+                      "Syllables": [
+                        { "Text": "Lead", "IsPartOfWord": false, "StartTime": 1.0, "EndTime": 3.0 }
+                      ]
+                    },
+                    "Background": [
+                      {
+                        "StartTime": 1.5,
+                        "EndTime": 2.5,
+                        "Syllables": [
+                          { "Text": "(oh", "IsPartOfWord": false, "StartTime": 1.5, "EndTime": 2.5 }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val data = parseSpicyLyricsResponse(json, "fallback")
+        assertNotNull(data)
+        assertEquals(2, data!!.lines.size)
+        assertFalse(data.lines[0].isBackground)
+        assertTrue(data.lines[1].isBackground)
+        assertEquals("(oh", data.lines[1].text)
+        assertEquals(1500L, data.lines[1].startMs)
+        assertEquals(2500L, data.lines[1].endMs)
+    }
+
+    @Test
+    fun findParallelLyricLineIndexFindsOverlappingNextLine() {
+        val lines = listOf(
+            LyricLine("Lead", startMs = 1_000L, endMs = 5_000L),
+            LyricLine("(oh)", startMs = 2_000L, endMs = 4_000L, isBackground = true),
+            LyricLine("Next", startMs = 6_000L, endMs = 8_000L),
+        )
+        assertEquals(0, findActiveLyricLineIndex(lines, 3_000L, LyricsSyncType.LINE))
+        assertEquals(1, findParallelLyricLineIndex(lines, 3_000L, 0, LyricsSyncType.LINE))
+        assertEquals(-1, findParallelLyricLineIndex(lines, 5_000L, 0, LyricsSyncType.LINE))
+        assertEquals(-1, findParallelLyricLineIndex(lines, 3_000L, 1, LyricsSyncType.LINE))
+        assertEquals(-1, findParallelLyricLineIndex(lines, 3_000L, 0, LyricsSyncType.STATIC))
     }
 
     @Test

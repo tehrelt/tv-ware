@@ -750,6 +750,7 @@ private fun MediaLyricsPanel(
     val currentPosMs = clock.positionMs.longValue
 
     val rawActiveIndex = clock.lineIndex.intValue
+    val parallelActiveIndex = clock.parallelLineIndex.intValue
     val isSynced = lyrics.syncType != LyricsSyncType.STATIC
     val idleGap: Triple<Int, Long, Long>? = remember(lyrics, rawActiveIndex, currentPosMs, isSynced) {
         if (!isSynced || lyrics.lines.isEmpty()) {
@@ -837,7 +838,7 @@ private fun MediaLyricsPanel(
                 items = lyrics.lines,
                 key = { index, line -> "${lyrics.trackId}_${index}_${line.startMs}" },
             ) { index, line ->
-                val isActive = index == activeIndex
+                val isActive = index == activeIndex || index == parallelActiveIndex
                 val distance = abs(index - anchorIndex)
                 val align = if (line.isOppositeAligned) TextAlign.End else TextAlign.Start
 

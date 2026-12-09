@@ -82,6 +82,7 @@ internal fun AppleLyricsPanel(
     val viewport = slotHeight * 2
     val listState = rememberLazyListState()
     val displayIndex = clock.lineIndex.intValue.coerceAtLeast(0)
+    val parallelIndex = clock.parallelLineIndex.intValue
     val density = LocalDensity.current
     val slotHeightPx = remember(density) { with(density) { slotHeight.toPx() } }
 
@@ -144,20 +145,30 @@ internal fun AppleLyricsPanel(
                 items = lyrics.lines,
                 key = { index, line -> "${lyrics.trackId}_${index}_${line.startMs}" },
             ) { index, line ->
-                val mode = when {
-                    index < displayIndex -> AppleLineMode.PAST
-                    index > displayIndex -> AppleLineMode.NEXT
-                    else -> AppleLineMode.CURRENT
-                }
-                val isCurrent = index == displayIndex
+                val isPrimary = index == displayIndex
+                val isParallel = index == parallelIndex
                 val isPast = index < displayIndex
+                val isCurrent = isPrimary || isParallel
+                val mode = when {
+                    isCurrent -> AppleLineMode.CURRENT
+                    isPast -> AppleLineMode.PAST
+                    else -> AppleLineMode.NEXT
+                }
                 val scale by animateFloatAsState(
-                    targetValue = if (isCurrent || isPast) 1f else 0.82f,
+                    targetValue = when {
+                        isPast || isPrimary -> 1f
+                        isParallel -> if (line.isBackground) 0.86f else 0.92f
+                        else -> 0.82f
+                    },
                     animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
                     label = "appleLineScale",
                 )
                 val lineAlpha by animateFloatAsState(
-                    targetValue = if (isCurrent || isPast) 1f else 0.55f,
+                    targetValue = when {
+                        isPast || isPrimary -> 1f
+                        isParallel -> if (line.isBackground) 0.70f else 0.82f
+                        else -> 0.55f
+                    },
                     animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
                     label = "appleLineAlpha",
                 )

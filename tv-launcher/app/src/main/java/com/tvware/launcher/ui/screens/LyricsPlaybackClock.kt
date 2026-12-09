@@ -15,12 +15,14 @@ import com.tvware.launcher.data.LyricsSyncType
 import com.tvware.launcher.data.MediaSessionInfo
 import com.tvware.launcher.data.computePlaybackPositionMs
 import com.tvware.launcher.data.findActiveLyricLineIndex
+import com.tvware.launcher.data.findParallelLyricLineIndex
 import kotlinx.coroutines.delay
 
 @Stable
 internal class LyricsPlaybackClock(
     val positionMs: LongState,
     val lineIndex: IntState,
+    val parallelLineIndex: IntState,
 )
 
 @Composable
@@ -52,6 +54,7 @@ internal fun rememberLyricsPlaybackClock(
             ),
         )
     }
+    val initialPrimary = findActiveLyricLineIndex(lyrics.lines, position.longValue, lyrics.syncType)
     val lineIndex = remember(
         lyrics.trackId,
         lyrics.syncType,
@@ -64,8 +67,22 @@ internal fun rememberLyricsPlaybackClock(
         media.isPlaying,
         syncOffsetMs,
     ) {
+        mutableIntStateOf(initialPrimary)
+    }
+    val parallelLineIndex = remember(
+        lyrics.trackId,
+        lyrics.syncType,
+        lyrics.lines,
+        media.sessionKey,
+        media.positionMs,
+        media.positionUpdateTimeMs,
+        media.playbackSpeed,
+        media.durationMs,
+        media.isPlaying,
+        syncOffsetMs,
+    ) {
         mutableIntStateOf(
-            findActiveLyricLineIndex(lyrics.lines, position.longValue, lyrics.syncType),
+            findParallelLyricLineIndex(lyrics.lines, position.longValue, initialPrimary, lyrics.syncType),
         )
     }
 
@@ -94,6 +111,8 @@ internal fun rememberLyricsPlaybackClock(
             )
             val nextIndex = findActiveLyricLineIndex(lyrics.lines, position.longValue, lyrics.syncType)
             if (nextIndex != lineIndex.intValue) lineIndex.intValue = nextIndex
+            val nextParallel = findParallelLyricLineIndex(lyrics.lines, position.longValue, nextIndex, lyrics.syncType)
+            if (nextParallel != parallelLineIndex.intValue) parallelLineIndex.intValue = nextParallel
             if (lyrics.syncType == LyricsSyncType.SYLLABLE) {
                 withFrameNanos { }
             } else {
@@ -102,5 +121,5 @@ internal fun rememberLyricsPlaybackClock(
         }
     }
 
-    return LyricsPlaybackClock(position, lineIndex)
+    return LyricsPlaybackClock(position, lineIndex, parallelLineIndex)
 }

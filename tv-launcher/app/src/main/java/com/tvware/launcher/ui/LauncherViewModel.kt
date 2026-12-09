@@ -675,6 +675,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setLyricsAnimationStyle(mode: LyricsAnimation) {
+        viewModelScope.launch {
+            preferences.setLyricsAnimationStyle(mode)
+        }
+    }
+
     private var debugTrackIndex = 0
 
     fun setDebugMediaPreview(
@@ -801,6 +807,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     LyricSyllable("okay,", false, 5_500L, 6_200L),
                     LyricSyllable("okay", false, 6_250L, 7_000L),
                 ),
+            ),
+            LyricLine(
+                text = "(okay, okay)",
+                startMs = 4_200L,
+                endMs = 6_800L,
+                syllables = listOf(
+                    LyricSyllable("(okay,", false, 4_200L, 5_200L),
+                    LyricSyllable("okay)", false, 5_300L, 6_800L),
+                ),
+                isBackground = true,
             ),
             LyricLine(
                 text = "You live in my dream state",
