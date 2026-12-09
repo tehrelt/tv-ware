@@ -31,6 +31,7 @@ data class LauncherSettings(
     val customBackgroundPath: String? = null,
     val mediaScreenEnabled: Boolean = true,
     val lyricsEnabled: Boolean = true,
+    val lyricsAnimation: LyricsAnimation = LyricsAnimation.KARAOKE,
     val spicyLyricsApiKey: String = "",
     val autoStartHapp: Boolean = true,
     val initializedDefaults: Boolean = false,
@@ -50,6 +51,7 @@ class LauncherPreferences(private val context: Context) {
             customBackgroundPath = prefs[KEY_CUSTOM_BG_PATH]?.takeIf { it.isNotBlank() },
             mediaScreenEnabled = prefs[KEY_MEDIA_SCREEN_ENABLED] ?: true,
             lyricsEnabled = prefs[KEY_LYRICS_ENABLED] ?: true,
+            lyricsAnimation = LyricsAnimation.parse(prefs[KEY_LYRICS_ANIMATION]),
             spicyLyricsApiKey = prefs[KEY_SPICY_LYRICS_API_KEY].orEmpty(),
             autoStartHapp = prefs[KEY_AUTO_START_HAPP] ?: true,
             initializedDefaults = prefs[KEY_INITIALIZED_DEFAULTS] ?: false,
@@ -137,6 +139,12 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setLyricsAnimationStyle(mode: LyricsAnimation) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRICS_ANIMATION] = mode.name
+        }
+    }
+
     suspend fun setSpicyLyricsApiKey(apiKey: String) {
         val trimmed = apiKey.trim()
         context.dataStore.edit { prefs ->
@@ -185,6 +193,7 @@ class LauncherPreferences(private val context: Context) {
         val KEY_CUSTOM_BG_PATH = stringPreferencesKey("custom_bg_path")
         val KEY_MEDIA_SCREEN_ENABLED = booleanPreferencesKey("media_screen_enabled")
         val KEY_LYRICS_ENABLED = booleanPreferencesKey("lyrics_enabled")
+        val KEY_LYRICS_ANIMATION = stringPreferencesKey("lyrics_animation")
         val KEY_SPICY_LYRICS_API_KEY = stringPreferencesKey("spicy_lyrics_api_key")
         val KEY_AUTO_START_HAPP = booleanPreferencesKey("auto_start_happ")
 
