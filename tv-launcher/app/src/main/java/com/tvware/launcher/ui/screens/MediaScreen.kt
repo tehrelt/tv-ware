@@ -169,6 +169,7 @@ fun MediaScreen(
     lyricsEnabled: Boolean,
     lyricsState: LyricsState,
     lyricsAnimation: LyricsAnimation,
+    lyricsSyncOffsetMs: Int,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -424,7 +425,7 @@ fun MediaScreen(
                         ) { slotState ->
                             when (slotState) {
                                 is LyricsData -> {
-                                    val clock = rememberLyricsPlaybackClock(slotState, media, isVisible)
+                                    val clock = rememberLyricsPlaybackClock(slotState, media, isVisible, lyricsSyncOffsetMs)
                                     if (lyricsAnimation == LyricsAnimation.APPLE &&
                                         slotState.syncType != LyricsSyncType.STATIC
                                     ) {

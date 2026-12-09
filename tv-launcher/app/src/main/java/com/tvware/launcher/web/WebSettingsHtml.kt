@@ -72,7 +72,7 @@ internal fun buildWebSettingsHtml(): String = """
       color: var(--danger);
     }
     button:disabled { opacity: 0.5; cursor: default; }
-    input[type="password"], input[type="text"] {
+    input[type="password"], input[type="text"], input[type="number"] {
       flex: 1 1 220px;
       min-width: 0;
       background: var(--bg);
@@ -147,6 +147,11 @@ internal fun buildWebSettingsHtml(): String = """
         <button type="button" data-lyrics-anim="KARAOKE">Караоке</button>
         <button type="button" data-lyrics-anim="APPLE">Apple Music</button>
       </div>
+      <div class="row">
+        <input id="syncOffsetInput" type="number" min="-1000" max="1000" step="10" placeholder="Сдвиг текста, мс">
+        <button type="button" id="applySyncOffsetBtn" class="primary">Применить</button>
+      </div>
+      <p class="hint">Отрицательное значение задерживает текст, положительное — ускоряет.</p>
       <div class="row">
         <input id="spicyKeyInput" type="password" placeholder="Вставьте API-ключ Spicy Lyrics" autocomplete="off">
         <button type="button" id="saveKeyBtn" class="primary">Сохранить</button>
@@ -234,6 +239,7 @@ internal fun buildWebSettingsHtml(): String = """
       document.querySelectorAll('[data-lyrics-anim]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.lyricsAnim === state.lyricsAnimation);
       });
+      document.getElementById('syncOffsetInput').value = state.lyricsSyncOffsetMs ?? 0;
       document.getElementById('clearKeyBtn').style.display = state.hasSpicyLyricsKey ? '' : 'none';
       document.getElementById('spicyKeyHint').textContent = state.hasSpicyLyricsKey
         ? ('Ключ сохранён (' + (state.spicyLyricsKeyHint || 'активен') + ')')
@@ -318,6 +324,13 @@ internal fun buildWebSettingsHtml(): String = """
     });
     document.querySelectorAll('[data-lyrics-anim]').forEach(btn => {
       btn.addEventListener('click', () => patchSettings({ lyricsAnimation: btn.dataset.lyricsAnim }));
+    });
+
+    document.getElementById('applySyncOffsetBtn').addEventListener('click', () => {
+      const input = document.getElementById('syncOffsetInput');
+      const value = Math.round(Number(input.value));
+      if (!Number.isFinite(value)) return;
+      patchSettings({ lyricsSyncOffsetMs: Math.max(-1000, Math.min(1000, value)) });
     });
     document.querySelectorAll('[data-happ]').forEach(btn => {
       btn.addEventListener('click', () => patchSettings({ autoStartHapp: btn.dataset.happ === 'true' }));

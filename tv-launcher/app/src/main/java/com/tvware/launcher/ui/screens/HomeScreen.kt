@@ -449,6 +449,7 @@ fun HomeScreen(
                 lyricsEnabled = uiState.lyricsEnabled,
                 lyricsState = uiState.lyricsState,
                 lyricsAnimation = uiState.lyricsAnimation,
+                lyricsSyncOffsetMs = uiState.lyricsSyncOffsetMs,
                 onTogglePlayPause = onToggleMediaPlayPause,
                 onSkipPrevious = onSkipMediaPrevious,
                 onSkipNext = onSkipMediaNext,

@@ -28,6 +28,7 @@ internal fun rememberLyricsPlaybackClock(
     lyrics: LyricsData,
     media: MediaSessionInfo,
     isVisible: Boolean,
+    syncOffsetMs: Int,
 ): LyricsPlaybackClock {
     val position = remember(
         lyrics.trackId,
@@ -37,6 +38,7 @@ internal fun rememberLyricsPlaybackClock(
         media.playbackSpeed,
         media.durationMs,
         media.isPlaying,
+        syncOffsetMs,
     ) {
         mutableLongStateOf(
             computePlaybackPositionMs(
@@ -46,6 +48,7 @@ internal fun rememberLyricsPlaybackClock(
                 lastUpdateElapsedMs = media.positionUpdateTimeMs,
                 nowElapsedMs = SystemClock.elapsedRealtime(),
                 isPlaying = media.isPlaying,
+                offsetMs = syncOffsetMs.toLong(),
             ),
         )
     }
@@ -59,6 +62,7 @@ internal fun rememberLyricsPlaybackClock(
         media.playbackSpeed,
         media.durationMs,
         media.isPlaying,
+        syncOffsetMs,
     ) {
         mutableIntStateOf(
             findActiveLyricLineIndex(lyrics.lines, position.longValue, lyrics.syncType),
@@ -76,6 +80,7 @@ internal fun rememberLyricsPlaybackClock(
         media.positionUpdateTimeMs,
         media.playbackSpeed,
         media.durationMs,
+        syncOffsetMs,
     ) {
         while (isVisible && media.isPlaying) {
             position.longValue = computePlaybackPositionMs(
@@ -85,6 +90,7 @@ internal fun rememberLyricsPlaybackClock(
                 lastUpdateElapsedMs = media.positionUpdateTimeMs,
                 nowElapsedMs = SystemClock.elapsedRealtime(),
                 isPlaying = true,
+                offsetMs = syncOffsetMs.toLong(),
             )
             val nextIndex = findActiveLyricLineIndex(lyrics.lines, position.longValue, lyrics.syncType)
             if (nextIndex != lineIndex.intValue) lineIndex.intValue = nextIndex

@@ -38,6 +38,7 @@ data class WebSettingsSnapshot(
     val mediaAccessGranted: Boolean,
     val lyricsEnabled: Boolean,
     val lyricsAnimation: LyricsAnimation,
+    val lyricsSyncOffsetMs: Int,
     val hasSpicyLyricsKey: Boolean,
     val spicyLyricsKeyHint: String,
     val autoStartHapp: Boolean,
@@ -51,6 +52,7 @@ data class WebSettingsPatch(
     val mediaScreenEnabled: Boolean? = null,
     val lyricsEnabled: Boolean? = null,
     val lyricsAnimation: LyricsAnimation? = null,
+    val lyricsSyncOffsetMs: Int? = null,
     val spicyLyricsApiKey: String? = null,
     val clearSpicyLyricsKey: Boolean = false,
     val autoStartHapp: Boolean? = null,
@@ -294,6 +296,11 @@ class WebSettingsServer(
         } else {
             null
         }
+        val syncOffsetMs = if (obj.has("lyricsSyncOffsetMs") && !obj.isNull("lyricsSyncOffsetMs")) {
+            obj.optInt("lyricsSyncOffsetMs", 0).coerceIn(-1000, 1000)
+        } else {
+            null
+        }
         return WebSettingsPatch(
             backgroundMode = bgMode,
             gridColumns = gridColumns,
@@ -302,6 +309,7 @@ class WebSettingsServer(
             lyricsAnimation = obj.optNullableString("lyricsAnimation")?.let { raw ->
                 LyricsAnimation.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
             },
+            lyricsSyncOffsetMs = syncOffsetMs,
             spicyLyricsApiKey = obj.optNullableString("spicyLyricsApiKey"),
             clearSpicyLyricsKey = obj.optBoolean("clearSpicyLyricsKey", false),
             autoStartHapp = obj.optNullableBoolean("autoStartHapp"),
@@ -319,6 +327,7 @@ class WebSettingsServer(
         put("mediaAccessGranted", snapshot.mediaAccessGranted)
         put("lyricsEnabled", snapshot.lyricsEnabled)
         put("lyricsAnimation", snapshot.lyricsAnimation.name)
+        put("lyricsSyncOffsetMs", snapshot.lyricsSyncOffsetMs)
         put("hasSpicyLyricsKey", snapshot.hasSpicyLyricsKey)
         put("spicyLyricsKeyHint", snapshot.spicyLyricsKeyHint)
         put("autoStartHapp", snapshot.autoStartHapp)

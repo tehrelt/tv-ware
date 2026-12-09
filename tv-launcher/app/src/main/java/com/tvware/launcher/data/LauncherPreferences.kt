@@ -32,6 +32,7 @@ data class LauncherSettings(
     val mediaScreenEnabled: Boolean = true,
     val lyricsEnabled: Boolean = true,
     val lyricsAnimation: LyricsAnimation = LyricsAnimation.KARAOKE,
+    val lyricsSyncOffsetMs: Int = 0,
     val spicyLyricsApiKey: String = "",
     val autoStartHapp: Boolean = true,
     val initializedDefaults: Boolean = false,
@@ -52,6 +53,7 @@ class LauncherPreferences(private val context: Context) {
             mediaScreenEnabled = prefs[KEY_MEDIA_SCREEN_ENABLED] ?: true,
             lyricsEnabled = prefs[KEY_LYRICS_ENABLED] ?: true,
             lyricsAnimation = LyricsAnimation.parse(prefs[KEY_LYRICS_ANIMATION]),
+            lyricsSyncOffsetMs = (prefs[KEY_LYRICS_SYNC_OFFSET_MS] ?: 0).coerceIn(-1000, 1000),
             spicyLyricsApiKey = prefs[KEY_SPICY_LYRICS_API_KEY].orEmpty(),
             autoStartHapp = prefs[KEY_AUTO_START_HAPP] ?: true,
             initializedDefaults = prefs[KEY_INITIALIZED_DEFAULTS] ?: false,
@@ -145,6 +147,12 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setLyricsSyncOffsetMs(offsetMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRICS_SYNC_OFFSET_MS] = offsetMs.coerceIn(-1000, 1000)
+        }
+    }
+
     suspend fun setSpicyLyricsApiKey(apiKey: String) {
         val trimmed = apiKey.trim()
         context.dataStore.edit { prefs ->
@@ -194,6 +202,7 @@ class LauncherPreferences(private val context: Context) {
         val KEY_MEDIA_SCREEN_ENABLED = booleanPreferencesKey("media_screen_enabled")
         val KEY_LYRICS_ENABLED = booleanPreferencesKey("lyrics_enabled")
         val KEY_LYRICS_ANIMATION = stringPreferencesKey("lyrics_animation")
+        val KEY_LYRICS_SYNC_OFFSET_MS = intPreferencesKey("lyrics_sync_offset_ms")
         val KEY_SPICY_LYRICS_API_KEY = stringPreferencesKey("spicy_lyrics_api_key")
         val KEY_AUTO_START_HAPP = booleanPreferencesKey("auto_start_happ")
 
