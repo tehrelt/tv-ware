@@ -49,6 +49,7 @@ fun SettingsScreen(
     uiState: LauncherUiState,
     onRequestMediaAccess: () -> Unit,
     onRetryServer: () -> Unit,
+    onDebugApplePreview: (() -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -212,6 +213,21 @@ fun SettingsScreen(
                                     onClick = onRetryServer,
                                 )
                             }
+                        }
+
+                        if (onDebugApplePreview != null) {
+                            Text(
+                                text = "Отладка",
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = LauncherColors.TextMuted,
+                                ),
+                            )
+                            ActionChip(
+                                label = "Apple Music preview",
+                                onClick = onDebugApplePreview,
+                            )
                         }
                     }
                 }

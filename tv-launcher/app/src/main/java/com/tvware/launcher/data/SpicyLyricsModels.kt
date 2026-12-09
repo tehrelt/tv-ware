@@ -27,6 +27,7 @@ data class LyricLine(
     val endMs: Long,
     val syllables: List<LyricSyllable> = emptyList(),
     val isOppositeAligned: Boolean = false,
+    val isBackground: Boolean = false,
 )
 
 @Immutable
@@ -108,43 +109,58 @@ private fun parseSyllableLines(content: JSONArray): List<LyricLine> = buildList 
         val item = content.optJSONObject(i) ?: continue
         if (item.optNonBlank("Type") != "Vocal") continue
         val lead = item.optJSONObject("Lead") ?: continue
-        val rawSyllables = lead.optJSONArray("Syllables") ?: continue
-        val syllables = buildList {
-            for (j in 0 until rawSyllables.length()) {
-                val s = rawSyllables.optJSONObject(j) ?: continue
-                val text = s.optNonBlank("Text")?.trim() ?: continue
-                val startMs = secondsToMs(s.optDouble("StartTime", 0.0))
-                val endMs = secondsToMs(s.optDouble("EndTime", startMs / 1000.0)).coerceAtLeast(startMs)
-                add(
-                    LyricSyllable(
-                        text = text,
-                        isPartOfWord = s.optBoolean("IsPartOfWord", false),
-                        startMs = startMs,
-                        endMs = endMs,
-                    ),
-                )
+        val oppositeAligned = item.optBoolean("OppositeAligned", false)
+        parseVocalGroup(lead, oppositeAligned, isBackground = false)?.let(::add)
+        val backgrounds = item.optJSONArray("Background")
+        if (backgrounds != null) {
+            for (j in 0 until backgrounds.length()) {
+                val group = backgrounds.optJSONObject(j) ?: continue
+                parseVocalGroup(group, oppositeAligned, isBackground = true)?.let(::add)
             }
         }
-        if (syllables.isEmpty()) continue
-        val lineText = buildString {
-            syllables.forEachIndexed { idx, syl ->
-                append(syl.text)
-                if (!syl.isPartOfWord && idx < syllables.lastIndex) append(' ')
-            }
-        }.trim()
-        if (lineText.isEmpty()) continue
-        val startMs = secondsToMs(lead.optDouble("StartTime", syllables.first().startMs / 1000.0))
-        val endMs = secondsToMs(lead.optDouble("EndTime", syllables.last().endMs / 1000.0)).coerceAtLeast(startMs)
-        add(
-            LyricLine(
-                text = lineText,
-                startMs = startMs,
-                endMs = endMs,
-                syllables = syllables,
-                isOppositeAligned = item.optBoolean("OppositeAligned", false),
-            ),
-        )
     }
+}
+
+private fun parseVocalGroup(
+    group: JSONObject,
+    oppositeAligned: Boolean,
+    isBackground: Boolean,
+): LyricLine? {
+    val rawSyllables = group.optJSONArray("Syllables") ?: return null
+    val syllables = buildList {
+        for (j in 0 until rawSyllables.length()) {
+            val s = rawSyllables.optJSONObject(j) ?: continue
+            val text = s.optNonBlank("Text")?.trim() ?: continue
+            val startMs = secondsToMs(s.optDouble("StartTime", 0.0))
+            val endMs = secondsToMs(s.optDouble("EndTime", startMs / 1000.0)).coerceAtLeast(startMs)
+            add(
+                LyricSyllable(
+                    text = text,
+                    isPartOfWord = s.optBoolean("IsPartOfWord", false),
+                    startMs = startMs,
+                    endMs = endMs,
+                ),
+            )
+        }
+    }
+    if (syllables.isEmpty()) return null
+    val lineText = buildString {
+        syllables.forEachIndexed { idx, syl ->
+            append(syl.text)
+            if (!syl.isPartOfWord && idx < syllables.lastIndex) append(' ')
+        }
+    }.trim()
+    if (lineText.isEmpty()) return null
+    val startMs = secondsToMs(group.optDouble("StartTime", syllables.first().startMs / 1000.0))
+    val endMs = secondsToMs(group.optDouble("EndTime", syllables.last().endMs / 1000.0)).coerceAtLeast(startMs)
+    return LyricLine(
+        text = lineText,
+        startMs = startMs,
+        endMs = endMs,
+        syllables = syllables,
+        isOppositeAligned = oppositeAligned,
+        isBackground = isBackground,
+    )
 }
 
 private fun parseTimedLines(content: JSONArray): List<LyricLine> = buildList {
@@ -201,6 +217,23 @@ internal fun findActiveLyricLineIndex(
         }
     }
     return lastStarted
+}
+
+/**
+ * The line immediately after the primary that is also active in the same
+ * window — a duet/opposite-aligned line or a background vocal group.
+ */
+internal fun findParallelLyricLineIndex(
+    lines: List<LyricLine>,
+    positionMs: Long,
+    primaryIndex: Int,
+    syncType: LyricsSyncType,
+): Int {
+    if (syncType == LyricsSyncType.STATIC || primaryIndex < 0) return -1
+    val next = primaryIndex + 1
+    if (next >= lines.size) return -1
+    val line = lines[next]
+    return if (positionMs >= line.startMs && positionMs <= line.endMs) next else -1
 }
 
 private fun secondsToMs(seconds: Double): Long =

@@ -32,6 +32,7 @@ class WebSettingsServerTest {
             mediaAccessGranted = true,
             lyricsEnabled = true,
             lyricsAnimation = LyricsAnimation.KARAOKE,
+            lyricsSyncOffsetMs = 0,
             hasSpicyLyricsKey = false,
             spicyLyricsKeyHint = "",
             autoStartHapp = true,
@@ -55,6 +56,7 @@ class WebSettingsServerTest {
                     patch.mediaScreenEnabled?.let { state = state.copy(mediaScreenEnabled = it) }
                     patch.lyricsEnabled?.let { state = state.copy(lyricsEnabled = it) }
                     patch.lyricsAnimation?.let { state = state.copy(lyricsAnimation = it) }
+                    patch.lyricsSyncOffsetMs?.let { state = state.copy(lyricsSyncOffsetMs = it) }
                     patch.autoStartHapp?.let { state = state.copy(autoStartHapp = it) }
                     patch.spicyLyricsApiKey?.let {
                         savedApiKey = it
@@ -105,6 +107,7 @@ class WebSettingsServerTest {
             assertTrue(html.contains("Spicy Lyrics"))
             assertTrue(html.contains("data-lyrics-anim"))
             assertTrue(html.contains("Apple Music"))
+            assertTrue(html.contains("syncOffsetInput"))
             htmlConn.disconnect()
 
             val postConn = (URL("$baseUrl/api/settings").openConnection() as HttpURLConnection).apply {
@@ -115,7 +118,7 @@ class WebSettingsServerTest {
             }
             postConn.outputStream.use {
                 it.write(
-                    """{"gridColumns":6,"spicyLyricsApiKey":"sl_sk_secret_9876","unhidePackage":"com.hidden.app","lyricsAnimation":"APPLE"}"""
+                    """{"gridColumns":6,"spicyLyricsApiKey":"sl_sk_secret_9876","unhidePackage":"com.hidden.app","lyricsAnimation":"APPLE","lyricsSyncOffsetMs":-150}"""
                         .toByteArray(),
                 )
             }
@@ -123,6 +126,7 @@ class WebSettingsServerTest {
             val updatedJson = JSONObject(postConn.inputStream.bufferedReader().readText())
             assertEquals(6, updatedJson.getInt("gridColumns"))
             assertEquals("APPLE", updatedJson.getString("lyricsAnimation"))
+            assertEquals(-150, updatedJson.getInt("lyricsSyncOffsetMs"))
             assertTrue(updatedJson.getBoolean("hasSpicyLyricsKey"))
             assertEquals("••••9876", updatedJson.getString("spicyLyricsKeyHint"))
             assertFalse(updatedJson.toString().contains("sl_sk_secret_9876"))
@@ -168,6 +172,7 @@ class WebSettingsServerTest {
             mediaAccessGranted = true,
             lyricsEnabled = true,
             lyricsAnimation = LyricsAnimation.KARAOKE,
+            lyricsSyncOffsetMs = 0,
             hasSpicyLyricsKey = false,
             spicyLyricsKeyHint = "",
             autoStartHapp = true,
@@ -216,6 +221,7 @@ class WebSettingsServerTest {
             mediaAccessGranted = true,
             lyricsEnabled = true,
             lyricsAnimation = LyricsAnimation.APPLE,
+            lyricsSyncOffsetMs = 0,
             hasSpicyLyricsKey = false,
             spicyLyricsKeyHint = "",
             autoStartHapp = true,
@@ -230,6 +236,7 @@ class WebSettingsServerTest {
                 override suspend fun getSnapshot(): WebSettingsSnapshot = state
                 override suspend fun updateSettings(patch: WebSettingsPatch): WebSettingsSnapshot {
                     patch.lyricsAnimation?.let { state = state.copy(lyricsAnimation = it) }
+                    patch.lyricsSyncOffsetMs?.let { state = state.copy(lyricsSyncOffsetMs = it) }
                     return state
                 }
                 override suspend fun saveCustomBackground(bytes: ByteArray): Boolean = false

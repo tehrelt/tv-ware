@@ -78,8 +78,9 @@ fun computePlaybackPositionMs(
     lastUpdateElapsedMs: Long,
     nowElapsedMs: Long = SystemClock.elapsedRealtime(),
     isPlaying: Boolean,
+    offsetMs: Long = 0L,
 ): Long {
-    val safePos = positionMs.coerceAtLeast(0L)
+    val safePos = (positionMs + offsetMs).coerceAtLeast(0L)
     val raw = if (isPlaying && lastUpdateElapsedMs > 0L && nowElapsedMs > lastUpdateElapsedMs) {
         val elapsed = nowElapsedMs - lastUpdateElapsedMs
         safePos + (elapsed * playbackSpeed.coerceAtLeast(0f)).toLong()

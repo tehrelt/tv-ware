@@ -103,6 +103,34 @@ class MediaStateTest {
     }
 
     @Test
+    fun computePlaybackPositionAppliesSyncOffset() {
+        assertEquals(
+            9_500L,
+            computePlaybackPositionMs(
+                positionMs = 10_000L,
+                durationMs = 60_000L,
+                playbackSpeed = 1.0f,
+                lastUpdateElapsedMs = 0L,
+                nowElapsedMs = 0L,
+                isPlaying = false,
+                offsetMs = -500L,
+            ),
+        )
+        assertEquals(
+            14_500L,
+            computePlaybackPositionMs(
+                positionMs = 10_000L,
+                durationMs = 60_000L,
+                playbackSpeed = 1.0f,
+                lastUpdateElapsedMs = 1_000L,
+                nowElapsedMs = 6_000L,
+                isPlaying = true,
+                offsetMs = -500L,
+            ),
+        )
+    }
+
+    @Test
     fun formatMediaDurationFormatsMinutesAndHours() {
         assertEquals("0:00", formatMediaDuration(-100L))
         assertEquals("0:09", formatMediaDuration(9_000L))

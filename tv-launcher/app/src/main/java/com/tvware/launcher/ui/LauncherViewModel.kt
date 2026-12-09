@@ -73,6 +73,7 @@ data class LauncherUiState(
     val mediaScreenEnabled: Boolean = true,
     val lyricsEnabled: Boolean = true,
     val lyricsAnimation: LyricsAnimation = LyricsAnimation.KARAOKE,
+    val lyricsSyncOffsetMs: Int = 0,
     val hasSpicyLyricsKey: Boolean = false,
     val lyricsState: LyricsState = LyricsState.Idle,
     val webSettingsUrl: String? = null,
@@ -606,6 +607,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 mediaAccessGranted = mediaMonitor.state.value.hasAccess,
                 lyricsEnabled = settings.lyricsEnabled,
                 lyricsAnimation = settings.lyricsAnimation,
+                lyricsSyncOffsetMs = settings.lyricsSyncOffsetMs,
                 hasSpicyLyricsKey = key.isNotEmpty(),
                 spicyLyricsKeyHint = hint,
                 autoStartHapp = settings.autoStartHapp,
@@ -624,6 +626,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             patch.mediaScreenEnabled?.let { preferences.setMediaScreenEnabled(it) }
             patch.lyricsEnabled?.let { preferences.setLyricsEnabled(it) }
             patch.lyricsAnimation?.let { preferences.setLyricsAnimationStyle(it) }
+            patch.lyricsSyncOffsetMs?.let { preferences.setLyricsSyncOffsetMs(it) }
             patch.spicyLyricsApiKey?.let { preferences.setSpicyLyricsApiKey(it) }
             if (patch.clearSpicyLyricsKey) {
                 preferences.setSpicyLyricsApiKey("")
@@ -669,6 +672,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun toggleLyricsEnabled() {
         viewModelScope.launch {
             preferences.setLyricsEnabled(!uiState.value.lyricsEnabled)
+        }
+    }
+
+    fun setLyricsAnimationStyle(mode: LyricsAnimation) {
+        viewModelScope.launch {
+            preferences.setLyricsAnimationStyle(mode)
         }
     }
 
@@ -798,6 +807,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     LyricSyllable("okay,", false, 5_500L, 6_200L),
                     LyricSyllable("okay", false, 6_250L, 7_000L),
                 ),
+            ),
+            LyricLine(
+                text = "(okay, okay)",
+                startMs = 4_200L,
+                endMs = 6_800L,
+                syllables = listOf(
+                    LyricSyllable("(okay,", false, 4_200L, 5_200L),
+                    LyricSyllable("okay)", false, 5_300L, 6_800L),
+                ),
+                isBackground = true,
             ),
             LyricLine(
                 text = "You live in my dream state",
@@ -956,6 +975,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             mediaScreenEnabled = settings.mediaScreenEnabled,
             lyricsEnabled = settings.lyricsEnabled,
             lyricsAnimation = settings.lyricsAnimation,
+            lyricsSyncOffsetMs = settings.lyricsSyncOffsetMs,
             hasSpicyLyricsKey = settings.spicyLyricsApiKey.isNotBlank(),
             lyricsState = if (settings.lyricsEnabled) bundle.lyrics else LyricsState.Idle,
             webSettingsUrl = bundle.webUrl,
