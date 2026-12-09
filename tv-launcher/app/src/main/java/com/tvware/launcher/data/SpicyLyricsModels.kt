@@ -257,7 +257,14 @@ internal fun findActiveLyricGroup(
         }
         val active = positionMs >= line.startMs && positionMs <= line.endMs
         if (active) {
-            if (parallel < 0) parallel = j
+            if (line.isOppositeAligned) {
+                if (parallel < 0) parallel = j
+            } else {
+                // A normal main line that starts while the previous one is still
+                // finishing is the next line, not a duet/parallel line.
+                next = j
+                break
+            }
         } else if (line.startMs > positionMs) {
             next = j
             break

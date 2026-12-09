@@ -206,6 +206,16 @@ class SpicyLyricsTest {
             ActiveLyricGroup(0, emptyList(), 1, 2),
             findActiveLyricGroup(duet, 3_000L, LyricsSyncType.LINE),
         )
+
+        val overlappingMain = listOf(
+            LyricLine("A", startMs = 0L, endMs = 4_000L),
+            LyricLine("B", startMs = 3_000L, endMs = 6_000L),
+            LyricLine("C", startMs = 7_000L, endMs = 9_000L),
+        )
+        assertEquals(
+            ActiveLyricGroup(0, emptyList(), -1, 1),
+            findActiveLyricGroup(overlappingMain, 3_500L, LyricsSyncType.LINE),
+        )
     }
 
     @Test
