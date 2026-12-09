@@ -6,6 +6,7 @@ import org.junit.Test
 
 class AppleLyricsTimingTest {
     private fun syl(start: Long, end: Long) = LyricSyllable("la", false, start, end)
+    private fun sylText(text: String) = LyricSyllable(text, false, 0, 1_000)
 
     @Test
     fun activeSyllableIndexHandlesBeforeBetweenAndAfter() {
@@ -51,5 +52,29 @@ class AppleLyricsTimingTest {
     fun shortSyllableCapsGlowAmplitude() {
         val syllable = syl(1_000, 1_100)
         assertEquals(0.5f, appleGlowIntensity(syllable, 1_050, 100), 0.001f)
+    }
+
+    @Test
+    fun syllableCharRangesMatchSpaceSeparatedWords() {
+        val syllables = listOf(sylText("la"), sylText("la"))
+        assertEquals(
+            listOf(AppleCharRange(0, 2), AppleCharRange(3, 5)),
+            appleSyllableCharRanges(syllables, "la la"),
+        )
+    }
+
+    @Test
+    fun syllableCharRangesShiftForLeadingSpace() {
+        val syllables = listOf(sylText(" la"))
+        assertEquals(
+            listOf(AppleCharRange(-1, 2)),
+            appleSyllableCharRanges(syllables, "la"),
+        )
+    }
+
+    @Test
+    fun syllableCharRangesRejectMismatchedText() {
+        val syllables = listOf(sylText("la"), sylText("la"))
+        assertEquals(emptyList<AppleCharRange>(), appleSyllableCharRanges(syllables, "different"))
     }
 }

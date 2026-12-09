@@ -52,6 +52,7 @@ internal fun rememberLyricsPlaybackClock(
     val lineIndex = remember(
         lyrics.trackId,
         lyrics.syncType,
+        lyrics.lines,
         media.sessionKey,
         media.positionMs,
         media.positionUpdateTimeMs,
@@ -67,6 +68,7 @@ internal fun rememberLyricsPlaybackClock(
     LaunchedEffect(
         lyrics.trackId,
         lyrics.syncType,
+        lyrics.lines,
         isVisible,
         media.sessionKey,
         media.isPlaying,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.tvware.launcher.data.LyricLine
-import com.tvware.launcher.data.LyricSyllable
 import com.tvware.launcher.data.LyricsData
 import com.tvware.launcher.ui.theme.LauncherColors
 import kotlin.math.abs
@@ -67,8 +67,6 @@ private const val GlowCullThreshold = 0.001f
 
 private enum class AppleLineMode { CURRENT, NEXT, PAST }
 
-private data class AppleCharRange(val start: Int, val end: Int)
-
 @Composable
 internal fun AppleLyricsPanel(
     lyrics: LyricsData,
@@ -80,7 +78,8 @@ internal fun AppleLyricsPanel(
     val viewport = slotHeight * 2
     val listState = rememberLazyListState()
     val displayIndex = clock.lineIndex.intValue.coerceAtLeast(0)
-    val slotHeightPx = with(LocalDensity.current) { slotHeight.toPx() }
+    val density = LocalDensity.current
+    val slotHeightPx = remember(density) { with(density) { slotHeight.toPx() } }
 
     var isFirstScroll by remember(lyrics.trackId) { mutableStateOf(true) }
 
@@ -95,7 +94,8 @@ internal fun AppleLyricsPanel(
         val current = listState.firstVisibleItemIndex
         if (target == current && listState.firstVisibleItemScrollOffset == 0) return@LaunchedEffect
         val delta = target - current
-        if (abs(delta) == 1) {
+        // Only animate from a stable position; an interrupted handoff would leave a sub-slot offset.
+        if (abs(delta) == 1 && listState.firstVisibleItemScrollOffset == 0) {
             listState.animateScrollBy(
                 value = delta * slotHeightPx,
                 animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -113,6 +113,8 @@ internal fun AppleLyricsPanel(
         LazyColumn(
             state = listState,
             userScrollEnabled = false,
+            // Bottom padding lets the last line reach the top slot.
+            contentPadding = PaddingValues(bottom = slotHeight),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(viewport)
@@ -120,7 +122,8 @@ internal fun AppleLyricsPanel(
                 .drawWithContent {
                     drawContent()
                     if (size.height <= 0f) return@drawWithContent
-                    val topFade = (40.dp.toPx() / size.height).coerceIn(0f, 0.5f)
+                    // Short fade: the current line starts 10dp into the slot and must not be faded.
+                    val topFade = (10.dp.toPx() / size.height).coerceIn(0f, 0.5f)
                     val bottomFade = (16.dp.toPx() / size.height).coerceIn(0f, 0.5f)
                     drawRect(
                         brush = Brush.verticalGradient(
@@ -205,12 +208,15 @@ private fun AppleLyricLine(
     val ranges = remember(line.text, line.syllables) {
         appleSyllableCharRanges(line.syllables, line.text)
     }
-    val textHeight = with(density) { layout.size.height.toDp() }
+    // Fixed two-line box keeps the first baseline steady between one- and two-line rows.
+    val rowHeight = with(density) {
+        maxOf(layout.size.height.toDp(), (AppleLineStyle.lineHeight * 2f).toDp())
+    }
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(textHeight)
+            .height(rowHeight)
             .semantics { contentDescription = line.text },
     ) {
         val pos = positionMs.longValue
@@ -265,15 +271,16 @@ private fun AppleLyricLine(
                     right = maxOf(firstBox.right, lastBox.right) + pad,
                     bottom = maxOf(firstBox.bottom, lastBox.bottom) + pad,
                 )
-                drawRect(
+                // Circle, not a rect: a rect with radius = height leaves a visible square seam.
+                drawCircle(
                     brush = Brush.radialGradient(
                         0f to Color.White.copy(alpha = glowAlpha),
                         1f to Color.Transparent,
                         center = box.center,
                         radius = box.height,
                     ),
-                    topLeft = box.topLeft,
-                    size = box.size,
+                    radius = box.height,
+                    center = box.center,
                 )
             }
         }
@@ -292,22 +299,4 @@ private fun AppleLyricLine(
 private fun TextLayoutResult.appleEndX(endChar: Int): Float {
     val offset = (endChar - 1).coerceIn(0, layoutInput.text.length - 1)
     return getBoundingBox(offset).right
-}
-
-private fun appleSyllableCharRanges(
-    syllables: List<LyricSyllable>,
-    text: String,
-): List<AppleCharRange> {
-    if (syllables.isEmpty()) return emptyList()
-    val builder = StringBuilder()
-    val ranges = ArrayList<AppleCharRange>(syllables.size)
-    syllables.forEachIndexed { index, syllable ->
-        val start = builder.length
-        builder.append(syllable.text)
-        ranges += AppleCharRange(start, builder.length)
-        if (!syllable.isPartOfWord && index < syllables.lastIndex) builder.append(' ')
-    }
-    if (builder.toString().trim() != text) return emptyList()
-    val leading = builder.length - builder.trimStart().length
-    return if (leading == 0) ranges else ranges.map { AppleCharRange(it.start - leading, it.end - leading) }
 }
