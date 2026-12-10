@@ -5,12 +5,12 @@ import org.junit.Test
 
 class LyricsAnimationTest {
     @Test
-    fun parsesKnownValuesAndFallsBackToKaraoke() {
+    fun parsesKnownValuesAndFallsBackToApple() {
         assertEquals(LyricsAnimation.APPLE, LyricsAnimation.parse("APPLE"))
         assertEquals(LyricsAnimation.APPLE, LyricsAnimation.parse("apple"))
         assertEquals(LyricsAnimation.KARAOKE, LyricsAnimation.parse("KARAOKE"))
-        assertEquals(LyricsAnimation.KARAOKE, LyricsAnimation.parse(null))
-        assertEquals(LyricsAnimation.KARAOKE, LyricsAnimation.parse(""))
-        assertEquals(LyricsAnimation.KARAOKE, LyricsAnimation.parse("garbage"))
+        assertEquals(LyricsAnimation.APPLE, LyricsAnimation.parse(null))
+        assertEquals(LyricsAnimation.APPLE, LyricsAnimation.parse(""))
+        assertEquals(LyricsAnimation.APPLE, LyricsAnimation.parse("garbage"))
     }
 }

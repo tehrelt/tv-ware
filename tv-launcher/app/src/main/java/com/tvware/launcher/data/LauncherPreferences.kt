@@ -31,7 +31,7 @@ data class LauncherSettings(
     val customBackgroundPath: String? = null,
     val mediaScreenEnabled: Boolean = true,
     val lyricsEnabled: Boolean = true,
-    val lyricsAnimation: LyricsAnimation = LyricsAnimation.KARAOKE,
+    val lyricsAnimation: LyricsAnimation = LyricsAnimation.APPLE,
     val lyricsSyncOffsetMs: Int = 0,
     val spicyLyricsApiKey: String = "",
     val autoStartHapp: Boolean = true,

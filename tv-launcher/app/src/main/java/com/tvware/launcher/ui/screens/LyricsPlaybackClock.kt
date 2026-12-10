@@ -38,8 +38,7 @@ internal fun rememberLyricsPlaybackClock(
     isVisible: Boolean,
     syncOffsetMs: Int,
 ): LyricsPlaybackClock {
-    val position = remember(
-        lyrics.trackId,
+    val positionKeys = listOf(
         media.sessionKey,
         media.positionMs,
         media.positionUpdateTimeMs,
@@ -47,20 +46,24 @@ internal fun rememberLyricsPlaybackClock(
         media.durationMs,
         media.isPlaying,
         syncOffsetMs,
-    ) {
-        mutableLongStateOf(
-            computePlaybackPositionMs(
-                positionMs = media.positionMs,
-                durationMs = media.durationMs,
-                playbackSpeed = media.playbackSpeed,
-                lastUpdateElapsedMs = media.positionUpdateTimeMs,
-                nowElapsedMs = SystemClock.elapsedRealtime(),
-                isPlaying = media.isPlaying,
-                offsetMs = syncOffsetMs.toLong(),
-            ),
+    )
+    val initialPositionMs = remember(lyrics.trackId, positionKeys) {
+        computePlaybackPositionMs(
+            positionMs = media.positionMs,
+            durationMs = media.durationMs,
+            playbackSpeed = media.playbackSpeed,
+            lastUpdateElapsedMs = media.positionUpdateTimeMs,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            isPlaying = media.isPlaying,
+            offsetMs = syncOffsetMs.toLong(),
         )
     }
-    val initialGroup = findActiveLyricGroup(lyrics.lines, position.longValue, lyrics.syncType)
+    val position = remember(lyrics.trackId, positionKeys) {
+        mutableLongStateOf(initialPositionMs)
+    }
+    val initialGroup = remember(lyrics.trackId, lyrics.syncType, lyrics.lines, initialPositionMs) {
+        findActiveLyricGroup(lyrics.lines, initialPositionMs, lyrics.syncType)
+    }
     val lineIndex = remember(
         lyrics.trackId,
         lyrics.syncType,

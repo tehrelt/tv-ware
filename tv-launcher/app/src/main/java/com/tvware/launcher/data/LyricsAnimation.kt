@@ -10,6 +10,6 @@ enum class LyricsAnimation {
     companion object {
         fun parse(raw: String?): LyricsAnimation =
             runCatching { valueOf(raw.orEmpty().trim().uppercase(Locale.ROOT)) }
-                .getOrDefault(KARAOKE)
+                .getOrDefault(APPLE)
     }
 }
