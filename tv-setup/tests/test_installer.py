@@ -51,7 +51,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_repo_sources_match_expected_public_repositories(self):
         by_key = {src.key: src for src in REPO_SOURCES}
-        self.assertEqual(set(by_key), {"tv-launcher", "happ"})
+        self.assertEqual(set(by_key), {"tv-launcher", "happ", "airplay-tv"})
         self.assertEqual(
             by_key["tv-launcher"],
             RepoSource(
@@ -73,6 +73,17 @@ class InstallerTests(unittest.TestCase):
                 asset_name="Happ.apk",
                 local_filename="Happ.apk",
                 package_name="su.happ.proxyutility",
+            ),
+        )
+        self.assertEqual(
+            by_key["airplay-tv"],
+            RepoSource(
+                key="airplay-tv",
+                label="AirPlay TV",
+                release_url="https://api.github.com/repos/besliky/airplay-tv/releases/latest",
+                asset_name="AirPlayTV-*-universal.apk",
+                local_filename="AirPlayTV.apk",
+                package_name="io.github.besliky.airplaytv",
             ),
         )
 
@@ -246,6 +257,17 @@ class InstallerTests(unittest.TestCase):
                 }
             ],
         }
+        airplay_release = {
+            "tag_name": "v0.3.0",
+            "assets": [
+                {
+                    "id": 77,
+                    "name": "AirPlayTV-v0.3.0-universal.apk",
+                    "updated_at": "2026-10-13T11:38:01Z",
+                    "browser_download_url": "https://github.com/besliky/airplay-tv/releases/download/v0.3.0/AirPlayTV-v0.3.0-universal.apk",
+                }
+            ],
+        }
         progress_calls = []
         logs = []
 
@@ -257,10 +279,14 @@ class InstallerTests(unittest.TestCase):
                 return _json_response(launcher_release, url)
             if url == REPO_SOURCES[1].release_url:
                 return _json_response(happ_release, url)
+            if url == REPO_SOURCES[2].release_url:
+                return _json_response(airplay_release, url)
             if url.endswith("tv-launcher.apk"):
                 return _bytes_response(b"LAUNCHER_APK", url)
             if url.endswith("Happ.apk"):
                 return _bytes_response(b"HAPP_APK", url)
+            if url.endswith("AirPlayTV-v0.3.0-universal.apk"):
+                return _bytes_response(b"AIRPLAY_APK", url)
             raise AssertionError(f"Unexpected URL: {url}")
 
         with patch("urllib.request.urlopen", side_effect=fake_urlopen) as urlopen:
@@ -272,14 +298,16 @@ class InstallerTests(unittest.TestCase):
                 log_cb=logs.append,
             )
 
-        self.assertEqual(urlopen.call_count, 4)
+        self.assertEqual(urlopen.call_count, 6)
         self.assertEqual(
             (self.apks_dir / "tv-launcher.apk").read_bytes(), b"LAUNCHER_APK"
         )
         self.assertEqual((self.apks_dir / "Happ.apk").read_bytes(), b"HAPP_APK")
+        self.assertEqual((self.apks_dir / "AirPlayTV.apk").read_bytes(), b"AIRPLAY_APK")
         self.assertFalse(list(self.apks_dir.glob("*.part")))
         self.assertIn(("tv-launcher", 12, 12), progress_calls)
         self.assertIn(("happ", 8, 8), progress_calls)
+        self.assertIn(("airplay-tv", 11, 11), progress_calls)
         self.assertTrue(logs)
 
         meta = json.loads(
@@ -287,6 +315,7 @@ class InstallerTests(unittest.TestCase):
         )
         self.assertEqual(meta["tv-launcher"]["asset_id"], 901)
         self.assertEqual(meta["happ"]["tag_name"], "v2.5.0")
+        self.assertEqual(meta["airplay-tv"]["tag_name"], "v0.3.0")
         self.assertIn("downloaded_at", meta["tv-launcher"])
         self.assertEqual(
             items,
@@ -305,18 +334,25 @@ class InstallerTests(unittest.TestCase):
                     "v2.5.0",
                     "2026-11-25T08:00:00Z",
                 ),
+                LocalApk(
+                    "AirPlayTV.apk",
+                    self.apks_dir / "AirPlayTV.apk",
+                    "io.github.besliky.airplaytv",
+                    "v0.3.0",
+                    "2026-10-13T11:38:01Z",
+                ),
             ],
         )
 
         # Second run without changes skips asset downloads.
         with patch("urllib.request.urlopen", side_effect=fake_urlopen) as urlopen_skip:
             download_repo_apks(self.apks_dir)
-        self.assertEqual(urlopen_skip.call_count, 2)
+        self.assertEqual(urlopen_skip.call_count, 3)
 
-        # force=True re-downloads both assets.
+        # force=True re-downloads all assets.
         with patch("urllib.request.urlopen", side_effect=fake_urlopen) as urlopen_force:
             download_repo_apks(self.apks_dir, force=True)
-        self.assertEqual(urlopen_force.call_count, 4)
+        self.assertEqual(urlopen_force.call_count, 6)
 
     def test_download_repo_apks_cleans_partial_file_and_preserves_existing_on_failure(
         self,

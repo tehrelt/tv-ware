@@ -9,6 +9,7 @@ LAUNCHER_NOTIFICATION_LISTENER = (
     "com.tvware.launcher/.data.MediaNotificationListenerService"
 )
 HAPP_PACKAGES = ("su.happ.proxyutility", "com.happproxy")
+AIRPLAY_TV_PACKAGE = "io.github.besliky.airplaytv"
 STOCK_LAUNCHER_PACKAGES = (
     "com.google.android.apps.tv.launcherx",
     "com.google.android.tvlauncher",
@@ -20,6 +21,7 @@ ANIMATION_KEYS = (
     "transition_animation_scale",
     "animator_duration_scale",
 )
+ANIMATION_SCALE_OPTIONS = ("2", "1", "0.5", "0.25")
 SCREENSAVER_KEYS = (
     "screensaver_enabled",
     "screensaver_components",

@@ -104,6 +104,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -390,23 +391,6 @@ fun MediaScreen(
                                     isVisible = isVisible,
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            MediaChromeSlot(visible = controlsVisible, height = 56.dp) {
-                                MediaControlsRow(
-                                    media = media,
-                                    isVisible = isVisible && controlsVisible,
-                                    lyricsEnabled = lyricsEnabled,
-                                    fillWidth = true,
-                                    playPauseFocus = playPauseFocus,
-                                    onTogglePlayPause = onTogglePlayPause,
-                                    onSkipPrevious = onSkipPrevious,
-                                    onSkipNext = onSkipNext,
-                                    onToggleLyrics = onToggleLyrics,
-                                    onOpenApp = onOpenApp,
-                                )
-                            }
                         }
 
                         val lyricsSlotState: Any = readyLyrics ?: "loading"
@@ -465,6 +449,7 @@ fun MediaScreen(
                             layoutArtwork = media.artwork ?: nextArtwork,
                             title = media.title,
                             crossfadeMs = artworkCrossfadeMs,
+                            modifier = Modifier.padding(bottom = 40.dp),
                         )
 
                         Column(
@@ -535,22 +520,6 @@ fun MediaScreen(
                                     isVisible = isVisible,
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(28.dp))
-
-                            MediaChromeSlot(visible = controlsVisible, height = 60.dp) {
-                                MediaControlsRow(
-                                    media = media,
-                                    isVisible = isVisible && controlsVisible,
-                                    lyricsEnabled = lyricsEnabled,
-                                    playPauseFocus = playPauseFocus,
-                                    onTogglePlayPause = onTogglePlayPause,
-                                    onSkipPrevious = onSkipPrevious,
-                                    onSkipNext = onSkipNext,
-                                    onToggleLyrics = onToggleLyrics,
-                                    onOpenApp = onOpenApp,
-                                )
-                            }
                         }
                     }
                 }
@@ -558,6 +527,40 @@ fun MediaScreen(
 
             MediaChromeSlot(visible = controlsVisible, height = 28.dp) {
                 MediaScrollCue(enabled = isVisible && controlsVisible, onClick = onScrollToApps)
+            }
+        }
+
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.30f to LauncherColors.BgBlack.copy(alpha = 0.40f),
+                            1f to LauncherColors.BgBlack.copy(alpha = 0.85f),
+                        ),
+                    ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                MediaControlsRow(
+                    media = media,
+                    isVisible = isVisible && controlsVisible,
+                    lyricsEnabled = lyricsEnabled,
+                    playPauseFocus = playPauseFocus,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipPrevious = onSkipPrevious,
+                    onSkipNext = onSkipNext,
+                    onToggleLyrics = onToggleLyrics,
+                    onOpenApp = onOpenApp,
+                    modifier = Modifier.padding(bottom = 64.dp),
+                )
             }
         }
     }
@@ -600,6 +603,17 @@ internal fun MediaBackdrop(
         Box(Modifier.fillMaxSize().background(scrim))
     }
     FluidDither(Modifier.fillMaxSize())
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .background(
+                Brush.verticalGradient(
+                    0f to LauncherColors.BgBlack.copy(alpha = 0.45f),
+                    1f to Color.Transparent,
+                ),
+            ),
+    )
 }
 
 @Composable
@@ -629,7 +643,6 @@ private fun MediaTopBar(
     }
 
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val badgeShape = RoundedCornerShape(10.dp)
 
     Row(
         modifier = Modifier
@@ -640,11 +653,6 @@ private fun MediaTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
-            modifier = Modifier
-                .clip(badgeShape)
-                .background(LauncherColors.SurfaceCard.copy(alpha = 0.72f))
-                .border(1.dp, LauncherColors.BorderSubtle, badgeShape)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -652,7 +660,10 @@ private fun MediaTopBar(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(if (isPlaying) LauncherColors.VpnActive else LauncherColors.TextMuted),
+                    .background(if (isPlaying) LauncherColors.VpnActive else LauncherColors.TextMuted)
+                    .semantics {
+                        stateDescription = if (isPlaying) "Воспроизведение" else "Пауза"
+                    },
             )
             Text(
                 text = appLabel,
@@ -662,14 +673,6 @@ private fun MediaTopBar(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = LauncherColors.TextPrimary,
-                ),
-            )
-            Text(
-                text = if (isPlaying) "• Воспроизведение" else "• Пауза",
-                style = TextStyle(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = LauncherColors.TextSecondary,
                 ),
             )
         }
@@ -1271,32 +1274,32 @@ private fun MediaControlsRow(
     media: MediaSessionInfo,
     isVisible: Boolean,
     lyricsEnabled: Boolean,
-    fillWidth: Boolean = false,
     playPauseFocus: FocusRequester,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onToggleLyrics: () -> Unit,
     onOpenApp: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier).focusGroup(),
+        modifier = modifier.fillMaxWidth().focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (fillWidth) Arrangement.SpaceBetween else Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
     ) {
         if (media.canSkipPrevious) {
-            MediaCircleButton(
+            MediaControlButton(
                 description = "Предыдущий трек",
                 size = 46.dp,
                 canFocus = isVisible,
                 onClick = onSkipPrevious,
             ) { tint ->
-                SkipIcon(forward = false, tint = tint, modifier = Modifier.size(18.dp))
+                SkipIcon(forward = false, tint = tint, modifier = Modifier.size(20.dp))
             }
         }
 
         if (media.canPlayPause) {
-            MediaCircleButton(
+            MediaControlButton(
                 description = if (media.isPlaying) "Пауза" else "Воспроизвести",
                 size = 54.dp,
                 canFocus = isVisible,
@@ -1304,25 +1307,25 @@ private fun MediaControlsRow(
                 modifier = Modifier.focusRequester(playPauseFocus),
             ) { tint ->
                 if (media.isPlaying) {
-                    PauseIcon(tint = tint, modifier = Modifier.size(20.dp))
+                    PauseIcon(tint = tint, modifier = Modifier.size(24.dp))
                 } else {
-                    PlayIcon(tint = tint, modifier = Modifier.size(20.dp))
+                    PlayIcon(tint = tint, modifier = Modifier.size(24.dp))
                 }
             }
         }
 
         if (media.canSkipNext) {
-            MediaCircleButton(
+            MediaControlButton(
                 description = "Следующий трек",
                 size = 46.dp,
                 canFocus = isVisible,
                 onClick = onSkipNext,
             ) { tint ->
-                SkipIcon(forward = true, tint = tint, modifier = Modifier.size(18.dp))
+                SkipIcon(forward = true, tint = tint, modifier = Modifier.size(20.dp))
             }
         }
 
-        MediaCircleButton(
+        MediaControlButton(
             description = if (lyricsEnabled) "Скрыть текст песни" else "Показать текст песни",
             size = 46.dp,
             canFocus = isVisible,
@@ -1330,18 +1333,18 @@ private fun MediaControlsRow(
         ) { tint ->
             LyricsIcon(
                 tint = if (lyricsEnabled) tint else tint.copy(alpha = 0.42f),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
 
-        MediaCircleButton(
+        MediaControlButton(
             description = "Открыть приложение",
             size = 46.dp,
             canFocus = isVisible,
             onClick = onOpenApp,
             modifier = if (!media.canPlayPause) Modifier.focusRequester(playPauseFocus) else Modifier,
         ) { tint ->
-            OpenExternalIcon(tint = tint, modifier = Modifier.size(18.dp))
+            OpenExternalIcon(tint = tint, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1381,7 +1384,7 @@ private fun LyricsIcon(
 }
 
 @Composable
-private fun MediaCircleButton(
+private fun MediaControlButton(
     description: String,
     size: Dp,
     canFocus: Boolean,
@@ -1391,18 +1394,19 @@ private fun MediaCircleButton(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val tint = if (isFocused) LauncherColors.FocusContent else LauncherColors.TextPrimary
+    val shape = RoundedCornerShape(14.dp)
 
     Surface(
         onClick = onClick,
         enabled = canFocus,
-        shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = LauncherColors.SurfaceElevated.copy(alpha = 0.85f),
+            containerColor = Color.Transparent,
             focusedContainerColor = LauncherColors.FocusSurface,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 0.96f),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, LauncherColors.BorderSubtle), shape = CircleShape),
+            border = Border.None,
             focusedBorder = Border.None,
         ),
         modifier = modifier

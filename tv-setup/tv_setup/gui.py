@@ -40,6 +40,7 @@ from .optimizer import (
     rollback_device,
 )
 from .presets import (
+    ANIMATION_SCALE_OPTIONS,
     BLOAT_CATALOG,
     LAUNCHER_ACTIVITY,
     LAUNCHER_DREAM_COMPONENT,
@@ -529,13 +530,40 @@ class TvSetupApp(ctk.CTk):
         toggles.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 8))
 
         self._fast_anim_var = tk.BooleanVar(value=True)
+        self._anim_scale_var = tk.StringVar(value="0.25")
         self._whitelist_happ_var = tk.BooleanVar(value=True)
+        self._whitelist_airplay_var = tk.BooleanVar(value=True)
         self._set_home_var = tk.BooleanVar(value=True)
         self._disable_stock_var = tk.BooleanVar(value=True)
         self._set_dream_var = tk.BooleanVar(value=True)
+
+        anim_row = ctk.CTkFrame(toggles, fg_color="transparent")
+        anim_row.pack(fill="x", pady=3)
+        ctk.CTkCheckBox(
+            anim_row,
+            text="Анимации",
+            variable=self._fast_anim_var,
+            text_color=PALETTE["text"],
+            command=self._sync_anim_scale_state,
+            **_CHECKBOX_STYLE,
+        ).pack(side="left")
+        self._anim_scale_seg = ctk.CTkSegmentedButton(
+            anim_row,
+            values=list(ANIMATION_SCALE_OPTIONS),
+            variable=self._anim_scale_var,
+            fg_color=PALETTE["surface"],
+            selected_color=PALETTE["accent"],
+            selected_hover_color=PALETTE["accent_hover"],
+            unselected_color=PALETTE["surface"],
+            unselected_hover_color=PALETTE["surface_hover"],
+            text_color=PALETTE["text"],
+            height=24,
+        )
+        self._anim_scale_seg.pack(side="right")
+
         for text, var in (
-            ("Анимации 0.25x", self._fast_anim_var),
             ("Happ без энергосбережения", self._whitelist_happ_var),
+            ("AirPlay TV в фоне (без сна и поверх окон)", self._whitelist_airplay_var),
             ("Сделать tv-launcher домашним экраном", self._set_home_var),
             ("Отключить стоковый лаунчер", self._disable_stock_var),
             ("Сделать tv-launcher заставкой (idle-экран)", self._set_dream_var),
@@ -556,6 +584,11 @@ class TvSetupApp(ctk.CTk):
         ).grid(row=2, column=0, padx=14, pady=(2, 4), sticky="w")
         self._bloat_scroll = ctk.CTkScrollableFrame(right, **_SCROLL_STYLE)
         self._bloat_scroll.grid(row=3, column=0, sticky="nsew", padx=12, pady=(0, 12))
+
+    def _sync_anim_scale_state(self) -> None:
+        self._anim_scale_seg.configure(
+            state="normal" if self._fast_anim_var.get() else "disabled"
+        )
 
     def _build_bottom_panel(self) -> None:
         bottom = ctk.CTkFrame(self, fg_color=PALETTE["card"], corner_radius=12)
@@ -1116,6 +1149,8 @@ class TvSetupApp(ctk.CTk):
             disable_stock_launcher=self._disable_stock_var.get(),
             packages_to_disable=packages_to_disable,
             set_idle_screensaver=self._set_dream_var.get(),
+            animation_scale=self._anim_scale_var.get(),
+            whitelist_airplay=self._whitelist_airplay_var.get(),
         )
         self._start_worker(
             lambda: self._run_apply_worker(serial, inspection, selected_apks, plan)
@@ -1222,16 +1257,16 @@ class TvSetupApp(ctk.CTk):
             return
 
         restored = False
-        if was_home and not (updated.home_component or "").startswith(
+        home_reset = was_home and not (updated.home_component or "").startswith(
             f"{LAUNCHER_PACKAGE}/"
-        ):
+        )
+        if home_reset:
             try:
                 res = self.adb.shell(
                     serial,
                     f"cmd package set-home-activity --user current {LAUNCHER_ACTIVITY}",
                 )
                 if res.returncode == 0:
-                    self._log("Восстановлен домашний экран tv-launcher")
                     restored = True
                 else:
                     self._log(
@@ -1280,8 +1315,21 @@ class TvSetupApp(ctk.CTk):
                 pass
 
         self._ui_call(lambda info=updated: self._refresh_inspection_ui(info))
-        if (updated.home_component or "").startswith(f"{LAUNCHER_PACKAGE}/"):
+        is_home = (updated.home_component or "").startswith(f"{LAUNCHER_PACKAGE}/")
+        if is_home:
+            if home_reset:
+                self._log("Восстановлен домашний экран tv-launcher")
+            else:
+                self._log(f"Домашний экран по умолчанию: {updated.home_component}")
             self.adb.shell(serial, "input keyevent KEYCODE_HOME")
+        elif was_home:
+            self._log(
+                f"ВНИМАНИЕ: дефолтный лаунчер слетел (текущий HOME: {updated.home_component or 'не задан'})"
+            )
+        else:
+            self._log(
+                f"Внимание: tv-launcher не является домашним экраном по умолчанию (текущий HOME: {updated.home_component or 'не задан'})"
+            )
         self._log("Лаунчер обновлён")
 
     def _run_apply_worker(

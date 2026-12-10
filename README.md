@@ -8,7 +8,6 @@
 - `tv-setup/` — GUI-утилита для Windows 11 (Python 3.12) для настройки Android TV по ADB: поиск устройств (mDNS/сеть), установка APK (`tv-launcher`, `Happ`), отключение bloatware, настройка анимаций, заставки и лаунчера по умолчанию.
 - `screenshots/` — скриншоты лаунчера с эмулятора Android TV 12 (`home.png`, `grid.png`, `settings.png`, `context.png`).
 - `docs/superpowers/` — спецификации и планы разработки (`specs/2026-11-25-tv-setup-design.md`, `plans/2026-11-26-tv-setup.md`).
-- `vendor/custom/`, `manifests/`, `patches/` — архивные наработки под сборку LineageOS 24.0 для `jaws` (больше не развиваются).
 
 ## tv-setup
 
@@ -28,4 +27,4 @@ Workflow `.github/workflows/release-launcher.yml` при изменениях в
 
 ## Бинарные зависимости
 
-Сторонние APK (`vendor/custom/prebuilt/Happ/Happ.apk`, `~/custom_apks/*.apk`, `tv-setup/apks/*.apk`), локальные инструменты (`tv-setup/tools/`), состояние (`tv-setup/state/`) и ключи подписи (`*.jks`, `keystore.properties`) исключены из git через `.gitignore`.
+Сторонние APK (`tv-setup/apks/*.apk`), локальные инструменты (`tv-setup/tools/`), состояние (`tv-setup/state/`) и ключи подписи (`*.jks`, `keystore.properties`) исключены из git через `.gitignore`.

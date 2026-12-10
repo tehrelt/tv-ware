@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import logging
 import os
@@ -16,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
 from .adb_client import AdbClient, AdbError
-from .presets import HAPP_PACKAGES, LAUNCHER_PACKAGE
+from .presets import AIRPLAY_TV_PACKAGE, HAPP_PACKAGES, LAUNCHER_PACKAGE
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,14 @@ REPO_SOURCES: tuple[RepoSource, ...] = (
         local_filename="Happ.apk",
         package_name=HAPP_PACKAGES[0],
     ),
+    RepoSource(
+        key="airplay-tv",
+        label="AirPlay TV",
+        release_url="https://api.github.com/repos/besliky/airplay-tv/releases/latest",
+        asset_name="AirPlayTV-*-universal.apk",
+        local_filename="AirPlayTV.apk",
+        package_name=AIRPLAY_TV_PACKAGE,
+    ),
 )
 
 _SOURCES_BY_FILENAME = {
@@ -102,7 +111,8 @@ def select_release_asset(
         raise ValueError("Release payload is missing assets list")
 
     for asset in assets:
-        if isinstance(asset, dict) and asset.get("name") == asset_name:
+        name = asset.get("name") if isinstance(asset, dict) else None
+        if isinstance(name, str) and fnmatch.fnmatchcase(name, asset_name):
             asset_id = asset.get("id")
             if isinstance(asset_id, bool) or not isinstance(asset_id, int):
                 raise ValueError(f"Invalid asset id for {asset_name!r}: {asset_id!r}")

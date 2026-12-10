@@ -740,6 +740,80 @@ class GuiSmokeTests(unittest.TestCase):
             )
             self.assertIn("input keyevent KEYCODE_HOME", commands)
 
+    def test_update_launcher_warns_when_default_launcher_remains_reset(self):
+        from tv_setup.adb_client import AdbResult
+        from tv_setup.presets import LAUNCHER_ACTIVITY
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        apks_dir = root / "apks"
+        apks_dir.mkdir()
+        launcher_apk = apks_dir / "tv-launcher.apk"
+        before = DeviceInspection(
+            "SER1",
+            "MiTV",
+            "14",
+            34,
+            LAUNCHER_ACTIVITY,
+            {"window_animation_scale": "0.25"},
+            True,
+            {LAUNCHER_PACKAGE},
+            set(),
+        )
+        reset = DeviceInspection(
+            "SER1",
+            "MiTV",
+            "14",
+            34,
+            "android/com.android.internal.app.ResolverActivity",
+            {"window_animation_scale": "0.25"},
+            True,
+            {LAUNCHER_PACKAGE},
+            set(),
+        )
+
+        with patch("tv_setup.gui.find_adb_executable", return_value=Path("adb.exe")):
+            app = TvSetupApp(
+                tools_dir=root / "tools",
+                apks_dir=apks_dir,
+                state_dir=root / "state",
+                auto_discover=False,
+            )
+            app.withdraw()
+            self.addCleanup(app.destroy)
+            app._connected_serial = "192.168.31.42:5555"
+            app._inspection = before
+
+            def fake_download(target_dir, progress_cb=None, log_cb=None):
+                launcher_apk.write_bytes(b"apk")
+                return launcher_apk
+
+            commands: list[str] = []
+            logs: list[str] = []
+
+            def fake_shell(serial, command):
+                commands.append(command)
+                return AdbResult(0, "", "")
+
+            with (
+                patch.object(app.adb, "ensure_adb", return_value=Path("adb.exe")),
+                patch.object(app.adb, "shell", side_effect=fake_shell),
+                patch("tv_setup.gui.download_launcher_apk", side_effect=fake_download),
+                patch("tv_setup.gui.install_apk"),
+                patch(
+                    "tv_setup.gui.inspect_device", side_effect=[before, reset, reset]
+                ),
+                patch.object(app, "_log", side_effect=logs.append),
+                patch.object(app, "_ui_call", side_effect=lambda fn: fn()),
+            ):
+                app._run_update_launcher_worker("192.168.31.42:5555")
+
+            self.assertNotIn("input keyevent KEYCODE_HOME", commands)
+            self.assertTrue(
+                any("ВНИМАНИЕ: дефолтный лаунчер слетел" in msg for msg in logs)
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
