@@ -27,6 +27,17 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v4
+      - name: Compute launcher version
+        id: version
+        shell: bash
+        run: |
+          local_build=$(tr -d '[:space:]' < tv-launcher/version.txt 2>/dev/null || echo 0)
+          released_build=$(git ls-remote --tags --refs origin 'refs/tags/launcher-v1.0.*' \
+            | sed -E 's#.*launcher-v1\.0\.##' | sort -n | tail -n 1)
+          released_build=${released_build:-0}
+          build=$(( $(printf '%s\n' "${local_build:-0}" "$released_build" "$GITHUB_RUN_NUMBER" | sort -n | tail -n 1) + 1 ))
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Launcher build: $build"
       - name: Configure release signing
         working-directory: tv-launcher
         shell: bash
@@ -44,14 +55,14 @@ jobs:
           fi
       - name: Build launcher APK
         working-directory: tv-launcher
-        run: ./gradlew --console=plain -PlauncherBuildNumber="$GITHUB_RUN_NUMBER" :app:testDebugUnitTest :app:checkReleaseAarMetadata :app:assembleRelease
+        run: ./gradlew --console=plain -PlauncherBuildNumber="${{ steps.version.outputs.build }}" :app:testDebugUnitTest :app:checkReleaseAarMetadata :app:assembleRelease
       - name: Stage launcher APK
         run: cp tv-launcher/app/build/outputs/apk/release/app-release.apk tv-launcher.apk
       - name: Publish versioned launcher release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: launcher-v1.0.${{ github.run_number }}
-          name: TV Launcher 1.0.${{ github.run_number }}
+          tag_name: launcher-v1.0.${{ steps.version.outputs.build }}
+          name: TV Launcher 1.0.${{ steps.version.outputs.build }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           fail_on_unmatched_files: true

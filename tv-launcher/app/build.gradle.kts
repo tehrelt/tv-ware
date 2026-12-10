@@ -19,6 +19,16 @@ val releaseBuildNumber = providers.gradleProperty("launcherBuildNumber").orNull?
     }
 }
 
+// Local release builds record their number so CI can always pick a higher one.
+val launcherVersionFile = rootProject.file("version.txt")
+if (releaseBuildNumber != null && System.getenv("CI") == null) {
+    tasks.configureEach {
+        if (name == "assembleRelease" || name == "assembleDebug") {
+            doFirst { launcherVersionFile.writeText(releaseBuildNumber.toString()) }
+        }
+    }
+}
+
 android {
     namespace = "com.tvware.launcher"
     compileSdk = 35
