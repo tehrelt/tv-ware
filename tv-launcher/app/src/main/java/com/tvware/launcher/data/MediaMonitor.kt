@@ -26,8 +26,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,6 +50,9 @@ class MediaMonitor(
 
     private val _state = MutableStateFlow(MediaMonitorState())
     val state: StateFlow<MediaMonitorState> = _state.asStateFlow()
+
+    private val _crossfades = MutableSharedFlow<CrossfadeEvent>(extraBufferCapacity = 1)
+    val crossfades: SharedFlow<CrossfadeEvent> = _crossfades.asSharedFlow()
 
     @Volatile
     var autoResyncEnabled: Boolean = true
@@ -315,8 +321,9 @@ class MediaMonitor(
 
         val oldTrack = preResetInfo?.takeIf { now - preResetAtElapsedMs <= PRE_RESET_TTL_MS } ?: previous
         preResetInfo = null
-        val delayMs = crossfadeResyncDelayMs(oldTrack, current, now) ?: return
-        scheduleCrossfadeResync(current, delayMs)
+        val overlapMs = crossfadeOverlapMs(oldTrack, current, now) ?: return
+        _crossfades.tryEmit(CrossfadeEvent(oldTrack, current, overlapMs))
+        scheduleCrossfadeResync(current, overlapMs + CROSSFADE_RESYNC_SETTLE_MS)
     }
 
     private fun scheduleCrossfadeResync(track: MediaSessionInfo, delayMs: Long) {

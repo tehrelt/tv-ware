@@ -97,15 +97,22 @@ fun isSameMediaTrack(a: MediaSessionInfo, b: MediaSessionInfo): Boolean =
         a.artist == b.artist &&
         a.album == b.album
 
+@Immutable
+data class CrossfadeEvent(
+    val previous: MediaSessionInfo,
+    val current: MediaSessionInfo,
+    val overlapMs: Long,
+)
+
 /**
  * Spotify's automatic crossfade publishes the next track's state before its audio
  * actually starts, so the extrapolated position runs ahead of the audible track
  * until a pause/play makes Spotify re-publish an aligned position.
  *
- * Returns how long to wait after the transition before re-syncing playback, or null
- * when the track change was not an automatic crossfade (manual skip, first track, ...).
+ * Returns the estimated audio overlap, or null when the track change was not an
+ * automatic crossfade (manual skip, first track, ...).
  */
-fun crossfadeResyncDelayMs(
+fun crossfadeOverlapMs(
     previous: MediaSessionInfo,
     current: MediaSessionInfo,
     nowElapsedMs: Long,
@@ -124,12 +131,23 @@ fun crossfadeResyncDelayMs(
     )
     val overlapMs = previous.durationMs - previousPositionMs
     if (overlapMs !in CROSSFADE_MIN_OVERLAP_MS..CROSSFADE_MAX_OVERLAP_MS) return null
-    return overlapMs + CROSSFADE_RESYNC_SETTLE_MS
+    return overlapMs
 }
+
+/**
+ * Returns how long to wait after the transition before re-syncing playback, or null
+ * when the track change was not an automatic crossfade.
+ */
+fun crossfadeResyncDelayMs(
+    previous: MediaSessionInfo,
+    current: MediaSessionInfo,
+    nowElapsedMs: Long,
+): Long? = crossfadeOverlapMs(previous, current, nowElapsedMs)
+    ?.let { it + CROSSFADE_RESYNC_SETTLE_MS }
 
 private const val CROSSFADE_MIN_OVERLAP_MS = 2_000L
 private const val CROSSFADE_MAX_OVERLAP_MS = 15_000L
-private const val CROSSFADE_RESYNC_SETTLE_MS = 1_500L
+internal const val CROSSFADE_RESYNC_SETTLE_MS = 1_500L
 
 fun formatMediaDuration(ms: Long): String {
     val totalSeconds = ms.coerceAtLeast(0L) / 1000L

@@ -154,6 +154,21 @@ class MediaStateTest {
     }
 
     @Test
+    fun crossfadeOverlapReturnsAudioOverlapOnly() {
+        val now = 500_000L
+        val playing = mediaInfo(
+            positionMs = 165_900L,
+            positionUpdateTimeMs = now,
+            durationMs = 172_000L,
+        )
+        val next = mediaInfo(title = "Next", positionMs = 50L, positionUpdateTimeMs = now)
+
+        assertEquals(6_100L, crossfadeOverlapMs(playing, next, now) ?: -1L)
+        assertNull(crossfadeOverlapMs(playing.copy(positionMs = 30_000L), next, now))
+        assertNull(crossfadeOverlapMs(playing, next.copy(title = playing.title), now))
+    }
+
+    @Test
     fun formatMediaDurationFormatsMinutesAndHours() {
         assertEquals("0:00", formatMediaDuration(-100L))
         assertEquals("0:09", formatMediaDuration(9_000L))

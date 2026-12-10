@@ -170,6 +170,8 @@ fun MediaScreen(
     lyricsState: LyricsState,
     lyricsAnimation: LyricsAnimation,
     lyricsSyncOffsetMs: Int,
+    nextArtwork: ImageBitmap? = null,
+    artworkCrossfadeMs: Long = 0L,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -288,7 +290,7 @@ fun MediaScreen(
         Spacer(Modifier.size(1.dp).focusRequester(idleFocus).focusable(enabled = isVisible))
 
         MediaBackdrop(
-            artwork = media.artwork,
+            artwork = nextArtwork ?: media.artwork,
             animate = isVisible,
             backgroundMode = backgroundMode,
             customBackgroundBitmap = customBackgroundBitmap,
@@ -331,9 +333,11 @@ fun MediaScreen(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             MediaArtworkCard(
-                                artwork = media.artwork,
+                                artwork = nextArtwork ?: media.artwork,
+                                layoutArtwork = media.artwork ?: nextArtwork,
                                 title = media.title,
                                 compact = true,
+                                crossfadeMs = artworkCrossfadeMs,
                             )
 
                             Spacer(modifier = Modifier.height(10.dp))
@@ -457,8 +461,10 @@ fun MediaScreen(
                         horizontalArrangement = Arrangement.spacedBy(48.dp),
                     ) {
                         MediaArtworkCard(
-                            artwork = media.artwork,
+                            artwork = nextArtwork ?: media.artwork,
+                            layoutArtwork = media.artwork ?: nextArtwork,
                             title = media.title,
+                            crossfadeMs = artworkCrossfadeMs,
                         )
 
                         Column(
@@ -691,10 +697,12 @@ internal fun MediaArtworkCard(
     artwork: ImageBitmap?,
     title: String,
     compact: Boolean = false,
+    layoutArtwork: ImageBitmap? = artwork,
+    crossfadeMs: Long = 0L,
     modifier: Modifier = Modifier,
 ) {
     val cardShape = RoundedCornerShape(20.dp)
-    val isWide = artwork != null && artwork.width > artwork.height * 1.25f
+    val isWide = layoutArtwork != null && layoutArtwork.width > layoutArtwork.height * 1.25f
     val cardModifier = when {
         compact && isWide -> Modifier.fillMaxWidth().aspectRatio(16f / 9f)
         compact -> Modifier.fillMaxWidth().aspectRatio(1f)
@@ -712,7 +720,10 @@ internal fun MediaArtworkCard(
     ) {
         Crossfade(
             targetState = artwork,
-            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+            animationSpec = tween(
+                durationMillis = (if (crossfadeMs > 0L) crossfadeMs else 450L).toInt(),
+                easing = FastOutSlowInEasing,
+            ),
             label = "artworkCard",
         ) { currentArtwork ->
             if (currentArtwork != null) {

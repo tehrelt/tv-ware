@@ -153,6 +153,11 @@ internal fun buildWebSettingsHtml(): String = """
       </div>
       <p class="hint">Отрицательное значение задерживает текст, положительное — ускоряет.</p>
       <div class="row">
+        <input id="crossfadeInput" type="number" min="0" max="12" step="1" placeholder="Кроссфейд Spotify, с">
+        <button type="button" id="applyCrossfadeBtn" class="primary">Применить</button>
+      </div>
+      <p class="hint">0 — выключен. Укажите то же значение, что в Spotify: переход на медиа-экране будет длиться столько же.</p>
+      <div class="row">
         <input id="spicyKeyInput" type="password" placeholder="Вставьте API-ключ Spicy Lyrics" autocomplete="off">
         <button type="button" id="saveKeyBtn" class="primary">Сохранить</button>
         <button type="button" id="clearKeyBtn" class="danger" style="display:none">Удалить</button>
@@ -240,6 +245,7 @@ internal fun buildWebSettingsHtml(): String = """
         btn.classList.toggle('active', btn.dataset.lyricsAnim === state.lyricsAnimation);
       });
       document.getElementById('syncOffsetInput').value = state.lyricsSyncOffsetMs ?? 0;
+      document.getElementById('crossfadeInput').value = state.spotifyCrossfadeSeconds ?? 0;
       document.getElementById('clearKeyBtn').style.display = state.hasSpicyLyricsKey ? '' : 'none';
       document.getElementById('spicyKeyHint').textContent = state.hasSpicyLyricsKey
         ? ('Ключ сохранён (' + (state.spicyLyricsKeyHint || 'активен') + ')')
@@ -331,6 +337,12 @@ internal fun buildWebSettingsHtml(): String = """
       const value = Math.round(Number(input.value));
       if (!Number.isFinite(value)) return;
       patchSettings({ lyricsSyncOffsetMs: Math.max(-1000, Math.min(1000, value)) });
+    });
+    document.getElementById('applyCrossfadeBtn').addEventListener('click', () => {
+      const input = document.getElementById('crossfadeInput');
+      const value = Math.round(Number(input.value));
+      if (!Number.isFinite(value)) return;
+      patchSettings({ spotifyCrossfadeSeconds: Math.max(0, Math.min(12, value)) });
     });
     document.querySelectorAll('[data-happ]').forEach(btn => {
       btn.addEventListener('click', () => patchSettings({ autoStartHapp: btn.dataset.happ === 'true' }));

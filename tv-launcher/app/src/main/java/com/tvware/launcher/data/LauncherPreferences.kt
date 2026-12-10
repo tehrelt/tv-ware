@@ -33,6 +33,7 @@ data class LauncherSettings(
     val lyricsEnabled: Boolean = true,
     val lyricsAnimation: LyricsAnimation = LyricsAnimation.APPLE,
     val lyricsSyncOffsetMs: Int = 0,
+    val spotifyCrossfadeSeconds: Int = 0,
     val spicyLyricsApiKey: String = "",
     val autoStartHapp: Boolean = true,
     val initializedDefaults: Boolean = false,
@@ -54,6 +55,7 @@ class LauncherPreferences(private val context: Context) {
             lyricsEnabled = prefs[KEY_LYRICS_ENABLED] ?: true,
             lyricsAnimation = LyricsAnimation.parse(prefs[KEY_LYRICS_ANIMATION]),
             lyricsSyncOffsetMs = (prefs[KEY_LYRICS_SYNC_OFFSET_MS] ?: 0).coerceIn(-1000, 1000),
+            spotifyCrossfadeSeconds = (prefs[KEY_SPOTIFY_CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
             spicyLyricsApiKey = prefs[KEY_SPICY_LYRICS_API_KEY].orEmpty(),
             autoStartHapp = prefs[KEY_AUTO_START_HAPP] ?: true,
             initializedDefaults = prefs[KEY_INITIALIZED_DEFAULTS] ?: false,
@@ -153,6 +155,12 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setSpotifyCrossfadeSeconds(seconds: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_SPOTIFY_CROSSFADE_SECONDS] = seconds.coerceIn(0, 12)
+        }
+    }
+
     suspend fun setSpicyLyricsApiKey(apiKey: String) {
         val trimmed = apiKey.trim()
         context.dataStore.edit { prefs ->
@@ -203,6 +211,7 @@ class LauncherPreferences(private val context: Context) {
         val KEY_LYRICS_ENABLED = booleanPreferencesKey("lyrics_enabled")
         val KEY_LYRICS_ANIMATION = stringPreferencesKey("lyrics_animation")
         val KEY_LYRICS_SYNC_OFFSET_MS = intPreferencesKey("lyrics_sync_offset_ms")
+        val KEY_SPOTIFY_CROSSFADE_SECONDS = intPreferencesKey("spotify_crossfade_seconds")
         val KEY_SPICY_LYRICS_API_KEY = stringPreferencesKey("spicy_lyrics_api_key")
         val KEY_AUTO_START_HAPP = booleanPreferencesKey("auto_start_happ")
 

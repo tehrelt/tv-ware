@@ -79,6 +79,8 @@ data class LauncherUiState(
     val webSettingsUrl: String? = null,
     val autoStartHapp: Boolean = true,
     val mediaState: MediaMonitorState = MediaMonitorState(),
+    val mediaTransitionArtwork: ImageBitmap? = null,
+    val mediaTransitionMs: Long = 0L,
     val showMediaScreen: Boolean = false,
     val initializedDefaults: Boolean = false,
 )
@@ -129,12 +131,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     )
     @Volatile
     private var latestMediaEnabled = true
+    @Volatile
+    private var latestCrossfadeSeconds = 0
+    private val mediaDisplay = MediaDisplayController(
+        scope = viewModelScope,
+        crossfadeSeconds = { latestCrossfadeSeconds },
+    )
 
     private data class MediaUiBundle(
         val media: MediaMonitorState,
         val visibility: MediaScreenVisibilityState,
         val lyrics: LyricsState,
         val webUrl: String?,
+        val transitionArtwork: ImageBitmap?,
+        val transitionMs: Long,
     )
 
     val uiState: StateFlow<LauncherUiState> = combine(
@@ -143,21 +153,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         networkMonitor.status,
         customBgBitmap,
         combine(
+            mediaDisplay.state,
             mediaMonitor.state,
             mediaVisibility,
-            lyricsState,
             webSettingsUrl,
             debugMediaOverride,
-        ) { media, visibility, lyrics, webUrl, debugOverride ->
+        ) { display, monitor, visibility, webUrl, debugOverride ->
             if (debugOverride != null) {
                 MediaUiBundle(
                     media = debugOverride.first,
                     visibility = visibility.copy(isVisible = true),
                     lyrics = debugOverride.second,
                     webUrl = webUrl,
+                    transitionArtwork = null,
+                    transitionMs = 0L,
                 )
             } else {
-                MediaUiBundle(media, visibility, lyrics, webUrl)
+                MediaUiBundle(
+                    media = MediaMonitorState(
+                        hasAccess = monitor.hasAccess,
+                        activeMedia = display.media,
+                    ),
+                    visibility = visibility,
+                    lyrics = display.lyrics,
+                    webUrl = webUrl,
+                    transitionArtwork = display.nextArtwork,
+                    transitionMs = display.transitionMs,
+                )
             }
         },
     ) { installed, settings, netStatus, bgBitmap, bundle ->
@@ -222,6 +244,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         )
                     }
                 }
+        }
+
+        viewModelScope.launch {
+            preferences.settingsFlow
+                .map { it.spotifyCrossfadeSeconds }
+                .distinctUntilChanged()
+                .collect { latestCrossfadeSeconds = it }
+        }
+
+        viewModelScope.launch {
+            combine(
+                mediaMonitor.state,
+                lyricsState,
+            ) { media, lyrics -> media.activeMedia to lyrics }
+                .collect { (media, lyrics) -> mediaDisplay.onMedia(media, lyrics) }
+        }
+
+        viewModelScope.launch {
+            mediaMonitor.crossfades.collect { mediaDisplay.onCrossfade(it) }
         }
 
         viewModelScope.launch {
@@ -609,6 +650,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 lyricsEnabled = settings.lyricsEnabled,
                 lyricsAnimation = settings.lyricsAnimation,
                 lyricsSyncOffsetMs = settings.lyricsSyncOffsetMs,
+                spotifyCrossfadeSeconds = settings.spotifyCrossfadeSeconds,
                 hasSpicyLyricsKey = key.isNotEmpty(),
                 spicyLyricsKeyHint = hint,
                 autoStartHapp = settings.autoStartHapp,
@@ -628,6 +670,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             patch.lyricsEnabled?.let { preferences.setLyricsEnabled(it) }
             patch.lyricsAnimation?.let { preferences.setLyricsAnimationStyle(it) }
             patch.lyricsSyncOffsetMs?.let { preferences.setLyricsSyncOffsetMs(it) }
+            patch.spotifyCrossfadeSeconds?.let { preferences.setSpotifyCrossfadeSeconds(it) }
             patch.spicyLyricsApiKey?.let { preferences.setSpicyLyricsApiKey(it) }
             if (patch.clearSpicyLyricsKey) {
                 preferences.setSpicyLyricsApiKey("")
@@ -982,6 +1025,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             webSettingsUrl = bundle.webUrl,
             autoStartHapp = settings.autoStartHapp,
             mediaState = mediaState,
+            mediaTransitionArtwork = bundle.transitionArtwork,
+            mediaTransitionMs = bundle.transitionMs,
             showMediaScreen = showMedia,
             initializedDefaults = settings.initializedDefaults,
         )
