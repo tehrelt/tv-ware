@@ -357,6 +357,16 @@ internal fun AppleLyricsPanel(
     }
 }
 
+internal fun appleLineTailEndMs(line: LyricLine): Long =
+    if (line.syllables.isEmpty()) {
+        line.endMs
+    } else {
+        maxOf(line.endMs, line.syllables.maxOf { it.endMs }) + RiseMs
+    }
+
+internal fun appleLineTailActive(tailEndMs: Long, positionMs: Long): Boolean =
+    positionMs <= tailEndMs
+
 @Composable
 private fun AppleLyricRow(
     row: AppleLyricRow,
@@ -374,17 +384,30 @@ private fun AppleLyricRow(
     onPrimarySize: (Int) -> Unit,
 ) {
     val motion = remember(row.id) { AppleRowMotion(targetY + enterOffsetY) }
+    val tailEndMs = remember(row) {
+        (listOf(row.primary) + row.backgrounds).maxOf { appleLineTailEndMs(it) }
+    }
+    val tailAnimating = remember(row.id) { mutableStateOf(false) }
     LaunchedEffect(targetY, instant) {
         motion.request(targetY = targetY, stiffness = stiffness, delayMs = delayMs, instant = instant)
     }
-    LaunchedEffect(motion, isVisible) {
+    LaunchedEffect(motion, isVisible, render, tailEndMs) {
         if (!isVisible) return@LaunchedEffect
+        when (render) {
+            AppleLineRender.ANIMATED -> tailAnimating.value = true
+            AppleLineRender.STATIC_DIM -> tailAnimating.value = false
+            AppleLineRender.STATIC_BRIGHT -> Unit
+        }
         var lastNanos = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val dtSec = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
             lastNanos = now
             if (dtSec > 0f) motion.advance(now, dtSec)
+            if (render == AppleLineRender.STATIC_BRIGHT) {
+                val tail = appleLineTailActive(tailEndMs, positionMs.longValue)
+                if (tail != tailAnimating.value) tailAnimating.value = tail
+            }
         }
     }
 
@@ -407,6 +430,12 @@ private fun AppleLyricRow(
         animationSpec = visualSpec,
         label = "appleRowScale",
     )
+
+    val effectiveRender = if (render == AppleLineRender.STATIC_BRIGHT && tailAnimating.value) {
+        AppleLineRender.ANIMATED
+    } else {
+        render
+    }
 
     val blurModifier = if (visuals.blurDp > 0f) {
         Modifier.blur(visuals.blurDp.dp)
@@ -437,7 +466,7 @@ private fun AppleLyricRow(
                 positionMs = positionMs,
                 widthPx = widthPx,
                 style = AppleMainStyle,
-                render = render,
+                render = effectiveRender,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -447,7 +476,7 @@ private fun AppleLyricRow(
                 positionMs = positionMs,
                 widthPx = widthPx,
                 style = AppleBackgroundStyle,
-                render = render,
+                render = effectiveRender,
                 verticalInset = BackgroundInset,
                 modifier = Modifier
                     .fillMaxWidth()

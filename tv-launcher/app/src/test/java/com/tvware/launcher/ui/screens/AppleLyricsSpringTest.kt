@@ -1,6 +1,7 @@
 package com.tvware.launcher.ui.screens
 
 import com.tvware.launcher.data.LyricLine
+import com.tvware.launcher.data.LyricSyllable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,6 +84,29 @@ class AppleLyricsSpringTest {
         assertTrue(appleSustainFraction(300) > appleSustainFraction(100))
         assertEquals(1f, appleSustainFraction(600), 0.0001f)
         assertEquals(1f, appleSustainFraction(5_000), 0.0001f)
+    }
+
+    @Test
+    fun previousLineKeepsAnimatingThroughItsTail() {
+        val line = LyricLine(
+            text = "hello",
+            startMs = 1_000,
+            endMs = 4_000,
+            syllables = listOf(LyricSyllable("hello", false, 3_900, 4_800)),
+        )
+
+        val tailEnd = appleLineTailEndMs(line)
+        assertEquals(5_300L, tailEnd)
+        assertTrue(appleLineTailActive(tailEnd, 4_900))
+        assertTrue(appleLineTailActive(tailEnd, 5_300))
+        assertTrue(!appleLineTailActive(tailEnd, 5_301))
+    }
+
+    @Test
+    fun plainLineHasNoTailAnimation() {
+        val line = LyricLine(text = "plain", startMs = 0, endMs = 2_000)
+
+        assertEquals(2_000L, appleLineTailEndMs(line))
     }
 
     @Test
