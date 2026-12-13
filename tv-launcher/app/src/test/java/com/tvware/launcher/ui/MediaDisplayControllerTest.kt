@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,6 +25,7 @@ class MediaDisplayControllerTest {
         controller.onMedia(old, LyricsState.NotFound)
         controller.onCrossfade(CrossfadeEvent(old, next, 5_000))
         assertEquals("Old", controller.state.value.media?.title)
+        assertEquals("Next", controller.state.value.nextMedia?.title)
         assertEquals(5_000L, controller.state.value.transitionMs)
 
         controller.onMedia(next, LyricsState.NotFound)
@@ -31,6 +33,7 @@ class MediaDisplayControllerTest {
 
         delay.release()
         assertEquals("Next", controller.state.value.media?.title)
+        assertNull(controller.state.value.nextMedia)
         assertEquals(5_000L, controller.state.value.transitionMs)
         scope.cancel()
     }

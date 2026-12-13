@@ -451,6 +451,7 @@ fun HomeScreen(
                 lyricsAnimation = uiState.lyricsAnimation,
                 lyricsSyncOffsetMs = uiState.lyricsSyncOffsetMs,
                 nextArtwork = uiState.mediaTransitionArtwork,
+                nextMedia = uiState.mediaTransitionMedia,
                 artworkCrossfadeMs = uiState.mediaTransitionMs,
                 onTogglePlayPause = onToggleMediaPlayPause,
                 onSkipPrevious = onSkipMediaPrevious,

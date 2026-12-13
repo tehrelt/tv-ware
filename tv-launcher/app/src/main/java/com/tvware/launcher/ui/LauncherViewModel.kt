@@ -80,6 +80,7 @@ data class LauncherUiState(
     val autoStartHapp: Boolean = true,
     val mediaState: MediaMonitorState = MediaMonitorState(),
     val mediaTransitionArtwork: ImageBitmap? = null,
+    val mediaTransitionMedia: MediaSessionInfo? = null,
     val mediaTransitionMs: Long = 0L,
     val showMediaScreen: Boolean = false,
     val initializedDefaults: Boolean = false,
@@ -144,6 +145,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val lyrics: LyricsState,
         val webUrl: String?,
         val transitionArtwork: ImageBitmap?,
+        val transitionMedia: MediaSessionInfo?,
         val transitionMs: Long,
     )
 
@@ -166,6 +168,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     lyrics = debugOverride.second,
                     webUrl = webUrl,
                     transitionArtwork = null,
+                    transitionMedia = null,
                     transitionMs = 0L,
                 )
             } else {
@@ -178,6 +181,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     lyrics = display.lyrics,
                     webUrl = webUrl,
                     transitionArtwork = display.nextArtwork,
+                    transitionMedia = display.nextMedia,
                     transitionMs = display.transitionMs,
                 )
             }
@@ -1026,6 +1030,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             autoStartHapp = settings.autoStartHapp,
             mediaState = mediaState,
             mediaTransitionArtwork = bundle.transitionArtwork,
+            mediaTransitionMedia = bundle.transitionMedia,
             mediaTransitionMs = bundle.transitionMs,
             showMediaScreen = showMedia,
             initializedDefaults = settings.initializedDefaults,

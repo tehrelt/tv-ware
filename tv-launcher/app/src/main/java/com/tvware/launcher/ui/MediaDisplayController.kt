@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.tvware.launcher.data.CrossfadeEvent
 import com.tvware.launcher.data.LyricsState
 import com.tvware.launcher.data.MediaSessionInfo
+import com.tvware.launcher.data.isSameMediaTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -18,6 +19,7 @@ data class MediaDisplayState(
     val media: MediaSessionInfo? = null,
     val lyrics: LyricsState = LyricsState.Idle,
     val nextArtwork: ImageBitmap? = null,
+    val nextMedia: MediaSessionInfo? = null,
     val transitionMs: Long = 0L,
 )
 
@@ -53,6 +55,7 @@ internal class MediaDisplayController(
     private data class Hold(
         val previousKey: String,
         val targetKey: String,
+        val nextMedia: MediaSessionInfo,
         val nextArtwork: ImageBitmap?,
     )
 
@@ -100,8 +103,9 @@ internal class MediaDisplayController(
                 }
             } else {
                 val artwork = media.artwork ?: currentHold.nextArtwork
-                if (artwork !== _state.value.nextArtwork) {
-                    _state.value = _state.value.copy(nextArtwork = artwork)
+                val displayed = _state.value.nextMedia
+                if (artwork !== _state.value.nextArtwork || displayed == null || !isSameMediaTrack(displayed, media)) {
+                    _state.value = _state.value.copy(nextArtwork = artwork, nextMedia = media)
                 }
             }
             return
@@ -133,6 +137,7 @@ internal class MediaDisplayController(
         hold = Hold(
             previousKey = previousKey,
             targetKey = mediaContentKey(event.current),
+            nextMedia = target,
             nextArtwork = nextArtwork,
         )
         holdExpired = false
@@ -141,6 +146,7 @@ internal class MediaDisplayController(
             media = previous,
             lyrics = previousLyrics,
             nextArtwork = nextArtwork,
+            nextMedia = target,
             transitionMs = seconds * 1_000L,
         )
         holdJob = scope.launch {

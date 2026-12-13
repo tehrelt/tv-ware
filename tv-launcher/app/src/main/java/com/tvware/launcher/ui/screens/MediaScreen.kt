@@ -172,6 +172,7 @@ fun MediaScreen(
     lyricsAnimation: LyricsAnimation,
     lyricsSyncOffsetMs: Int,
     nextArtwork: ImageBitmap? = null,
+    nextMedia: MediaSessionInfo? = null,
     artworkCrossfadeMs: Long = 0L,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -187,6 +188,13 @@ fun MediaScreen(
     var lastInteraction by remember(isVisible) { mutableLongStateOf(0L) }
     var wakeKey by remember(isVisible) { mutableStateOf<Int?>(null) }
     val dragThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+
+    // During an automatic crossfade the next track's metadata dissolves in sync with its artwork.
+    val pendingMedia = nextMedia?.takeIf { artworkCrossfadeMs > 0L }
+    val trackTitle = pendingMedia?.title ?: media.title
+    val trackArtist = pendingMedia?.artist ?: media.artist
+    val trackAlbum = pendingMedia?.album ?: media.album
+    val fadeTransitionMs = if (pendingMedia != null) artworkCrossfadeMs.toInt() else 0
 
     BackHandler(enabled = isVisible) {
         onScrollToApps()
@@ -336,7 +344,7 @@ fun MediaScreen(
                             MediaArtworkCard(
                                 artwork = nextArtwork ?: media.artwork,
                                 layoutArtwork = media.artwork ?: nextArtwork,
-                                title = media.title,
+                                title = trackTitle,
                                 compact = true,
                                 crossfadeMs = artworkCrossfadeMs,
                             )
@@ -344,14 +352,19 @@ fun MediaScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             AnimatedContent(
-                                targetState = Pair(media.title, media.artist),
+                                targetState = Pair(trackTitle, trackArtist),
                                 transitionSpec = {
-                                    (fadeIn(tween(350, easing = FastOutSlowInEasing)) +
-                                        slideInVertically(tween(350, easing = FastOutSlowInEasing)) { it / 6 })
-                                        .togetherWith(
-                                            fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                                                slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it / 6 },
-                                        )
+                                    if (fadeTransitionMs > 0) {
+                                        fadeIn(tween(fadeTransitionMs, easing = FastOutSlowInEasing))
+                                            .togetherWith(fadeOut(tween(fadeTransitionMs, easing = FastOutSlowInEasing)))
+                                    } else {
+                                        (fadeIn(tween(350, easing = FastOutSlowInEasing)) +
+                                            slideInVertically(tween(350, easing = FastOutSlowInEasing)) { it / 6 })
+                                            .togetherWith(
+                                                fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                                                    slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it / 6 },
+                                            )
+                                    }
                                 },
                                 label = "compactTrackMetadata",
                             ) { (title, artist) ->
@@ -447,7 +460,7 @@ fun MediaScreen(
                         MediaArtworkCard(
                             artwork = nextArtwork ?: media.artwork,
                             layoutArtwork = media.artwork ?: nextArtwork,
-                            title = media.title,
+                            title = trackTitle,
                             crossfadeMs = artworkCrossfadeMs,
                             modifier = Modifier.padding(bottom = 40.dp),
                         )
@@ -459,14 +472,19 @@ fun MediaScreen(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             AnimatedContent(
-                                targetState = Triple(media.title, media.artist, media.album),
+                                targetState = Triple(trackTitle, trackArtist, trackAlbum),
                                 transitionSpec = {
-                                    (fadeIn(tween(350, easing = FastOutSlowInEasing)) +
-                                        slideInVertically(tween(350, easing = FastOutSlowInEasing)) { it / 6 })
-                                        .togetherWith(
-                                            fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                                                slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it / 6 },
-                                        )
+                                    if (fadeTransitionMs > 0) {
+                                        fadeIn(tween(fadeTransitionMs, easing = FastOutSlowInEasing))
+                                            .togetherWith(fadeOut(tween(fadeTransitionMs, easing = FastOutSlowInEasing)))
+                                    } else {
+                                        (fadeIn(tween(350, easing = FastOutSlowInEasing)) +
+                                            slideInVertically(tween(350, easing = FastOutSlowInEasing)) { it / 6 })
+                                            .togetherWith(
+                                                fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                                                    slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it / 6 },
+                                            )
+                                    }
                                 },
                                 label = "fullTrackMetadata",
                             ) { (title, artist, album) ->
