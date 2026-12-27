@@ -14,15 +14,58 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val RELEASES_URL = "https://api.github.com/repos/tehrelt/tv-ware/releases?per_page=10"
+private const val RELEASES_URL = "https://api.github.com/repos/tehrelt/tv-ware/releases?per_page=100"
 private const val TAG_PREFIX = "launcher-v"
 private const val APK_ASSET = "tv-launcher.apk"
 
 @Immutable
-data class UpdateInfo(val versionName: String, val downloadUrl: String)
+data class UpdateSection(val title: String, val items: List<String>)
+
+@Immutable
+data class UpdateChange(val versionName: String, val sections: List<UpdateSection>)
+
+@Immutable
+data class UpdateInfo(
+    val versionName: String,
+    val downloadUrl: String,
+    val changes: List<UpdateChange> = emptyList(),
+)
+
+private data class ReleaseCandidate(
+    val suffix: Int,
+    val versionName: String,
+    val notes: List<UpdateSection>,
+)
 
 internal fun versionSuffix(value: String?): Int? =
     value?.trim()?.substringAfterLast('.')?.toIntOrNull()
+
+internal fun parseReleaseNotes(body: String?): List<UpdateSection> {
+    if (body.isNullOrBlank()) return emptyList()
+    val sections = mutableListOf<UpdateSection>()
+    var title: String? = null
+    val items = mutableListOf<String>()
+    fun flush() {
+        if (items.isNotEmpty()) sections += UpdateSection(title.orEmpty(), items.toList())
+        title = null
+        items.clear()
+    }
+    body.lineSequence().forEach { rawLine ->
+        val line = rawLine.trim()
+        when {
+            line.startsWith("### ") -> {
+                flush()
+                title = line.removePrefix("### ").trim()
+            }
+            line.startsWith("- ") || line.startsWith("* ") -> {
+                val item = line.drop(2).trim()
+                if (item.isNotEmpty()) items += item
+            }
+        }
+    }
+    flush()
+    return sections
+}
 
 internal fun selectUpdate(currentVersion: String, releasesJson: String): UpdateInfo? {
     val current = versionSuffix(currentVersion) ?: return null
@@ -30,12 +73,18 @@ internal fun selectUpdate(currentVersion: String, releasesJson: String): UpdateI
         val releases = JSONArray(releasesJson)
         var bestSuffix = current
         var best: UpdateInfo? = null
+        val candidates = mutableListOf<ReleaseCandidate>()
         for (index in 0 until releases.length()) {
             val release = releases.optJSONObject(index) ?: continue
             if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
             val tag = release.optString("tag_name")
             if (!tag.startsWith(TAG_PREFIX)) continue
             val suffix = versionSuffix(tag) ?: continue
+            val versionName = tag.removePrefix(TAG_PREFIX)
+            if (suffix > current) {
+                val body = if (release.isNull("body")) "" else release.optString("body")
+                candidates += ReleaseCandidate(suffix, versionName, parseReleaseNotes(body))
+            }
             if (suffix <= bestSuffix) continue
             val asset = release.optJSONArray("assets")?.let { assets ->
                 (0 until assets.length())
@@ -45,9 +94,14 @@ internal fun selectUpdate(currentVersion: String, releasesJson: String): UpdateI
             val url = asset.optString("browser_download_url")
             if (!url.startsWith("https://")) continue
             bestSuffix = suffix
-            best = UpdateInfo(tag.removePrefix(TAG_PREFIX), url)
+            best = UpdateInfo(versionName, url)
         }
-        best
+        best?.copy(
+            changes = candidates
+                .filter { it.suffix <= bestSuffix && it.notes.isNotEmpty() }
+                .sortedByDescending { it.suffix }
+                .map { UpdateChange(it.versionName, it.notes) },
+        )
     }.getOrNull()
 }
 

@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -37,6 +38,11 @@ jobs:
           released_build=${released_build:-0}
           build=$(( $(printf '%s\n' "${local_build:-0}" "$released_build" "$GITHUB_RUN_NUMBER" | sort -n | tail -n 1) + 1 ))
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          if [[ "${released_build:-0}" -gt 0 ]]; then
+            echo "previous_tag=launcher-v1.0.$released_build" >> "$GITHUB_OUTPUT"
+          else
+            echo "previous_tag=" >> "$GITHUB_OUTPUT"
+          fi
           echo "Launcher build: $build"
       - name: Configure release signing
         working-directory: tv-launcher
@@ -58,11 +64,17 @@ jobs:
         run: ./gradlew --console=plain -PlauncherBuildNumber="${{ steps.version.outputs.build }}" :app:testDebugUnitTest :app:checkReleaseAarMetadata :app:assembleRelease
       - name: Stage launcher APK
         run: cp tv-launcher/app/build/outputs/apk/release/app-release.apk tv-launcher.apk
+      - name: Generate launcher release notes
+        shell: bash
+        run: |
+          python3 .github/scripts/launcher_release_notes.py "${{ steps.version.outputs.previous_tag }}" > launcher-release-notes.md
+          cat launcher-release-notes.md
       - name: Publish versioned launcher release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: launcher-v1.0.${{ steps.version.outputs.build }}
           name: TV Launcher 1.0.${{ steps.version.outputs.build }}
+          body_path: launcher-release-notes.md
           target_commitish: ${{ github.sha }}
           make_latest: true
           fail_on_unmatched_files: true

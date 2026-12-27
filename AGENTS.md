@@ -1,5 +1,7 @@
 # TV Launcher: версии и релизы
 
+- Коммиты в `tv-launcher`, меняющие поведение для пользователя, добавляют в тело трейлер `Changelog: <короткая русская формулировка для пользователя>`. Workflow собирает из них заметки к релизу, а экран обновления показывает их относительно установленной версии. Внутренние коммиты (`docs`, `test`, `chore`, `ci`, `build`, `style`) без трейлера в заметки не попадают.
+
 - Локальная release-сборка: `.\gradlew.bat --console=plain :app:testDebugUnitTest :app:assembleRelease -PlauncherBuildNumber=<N>`.
 - `<N>` всегда больше номера предыдущей локальной сборки. Gradle сам записывает `<N>` в `tv-launcher/version.txt`; коммитьте этот файл вместе с изменениями.
 - CI (`.github/workflows/release-launcher.yml`) считает версию как `max(version.txt, последний тег launcher-v1.0.*, GITHUB_RUN_NUMBER) + 1`. Поэтому релиз всегда выше локальных сборок, даже если `version.txt` не менялся; повторный запуск workflow даёт следующий номер.
