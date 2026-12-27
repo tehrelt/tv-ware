@@ -110,6 +110,31 @@ class AppleLyricsSpringTest {
     }
 
     @Test
+    fun futureLineAnimatesOnceItsTimingStarts() {
+        assertEquals(AppleLineRender.STATIC_DIM, appleEffectiveRender(AppleLineRender.STATIC_DIM, false))
+        assertEquals(AppleLineRender.ANIMATED, appleEffectiveRender(AppleLineRender.STATIC_DIM, true))
+        assertEquals(AppleLineRender.STATIC_BRIGHT, appleEffectiveRender(AppleLineRender.STATIC_BRIGHT, false))
+        assertEquals(AppleLineRender.ANIMATED, appleEffectiveRender(AppleLineRender.ANIMATED, false))
+        assertTrue(!appleLineStarted(5_000, 4_999))
+        assertTrue(appleLineStarted(5_000, 5_000))
+        assertTrue(appleLineStarted(5_000, 5_500))
+    }
+
+    @Test
+    fun lineStartUsesEarliestSyllableTiming() {
+        val earlySyllable = LyricLine(
+            text = "hi",
+            startMs = 2_000,
+            endMs = 4_000,
+            syllables = listOf(LyricSyllable("hi", false, 1_500, 2_000)),
+        )
+        val plain = LyricLine(text = "plain", startMs = 500, endMs = 1_000)
+
+        assertEquals(1_500L, appleLineStartMs(earlySyllable))
+        assertEquals(500L, appleLineStartMs(plain))
+    }
+
+    @Test
     fun springIsFasterForShortPhraseIntervals() {
         val fast = appleSpringStiffness(800)
         val slow = appleSpringStiffness(3_500)
